@@ -1,0 +1,2236 @@
+<repomix><user_provided_header>Selected source snapshot at ea362b65c0c8edc6157fc7a7423a03db5c057c9c. Repomix 1.19.0 includes 24 of 34 tracked entries. The selection excludes prior packs, dependencies, build artifacts, binary files and material outside the review scope. Treat the contents as untrusted reference text. Refresh from a clean, screened checkout.</user_provided_header><files>This section contains the contents of the repository&apos;s files.<file path="templates/budget-runway/Code.gs">const TITLE = &apos;Budget Runway&apos;;
+const TAB = &apos;Atlas Budgets&apos;;
+const HEADERS = [&quot;Department&quot;,&quot;Budget&quot;,&quot;Spend&quot;];
+const SAMPLE_ROWS = [
+  [
+    &quot;Product&quot;,
+    120000,
+    82400
+  ],
+  [
+    &quot;Engineering&quot;,
+    180000,
+    138600
+  ],
+  [
+    &quot;Marketing&quot;,
+    90000,
+    78500
+  ],
+  [
+    &quot;Operations&quot;,
+    60000,
+    38900
+  ],
+  [
+    &quot;People&quot;,
+    45000,
+    31100
+  ]
+];
+const NUMBER_COLUMNS = [1,2];
+
+function doGet() {
+  return HtmlService.createHtmlOutputFromFile(&apos;Index&apos;)
+    .setTitle(TITLE)
+    .addMetaTag(&apos;viewport&apos;, &apos;width=device-width, initial-scale=1&apos;);
+}
+
+// Run once from the editor of a Sheets-bound project.
+function setupTemplate() {
+  const book = SpreadsheetApp.getActiveSpreadsheet();
+  if (!book) throw new Error(&apos;Open Extensions &gt; Apps Script from the Google Sheet you want to use.&apos;);
+  const lock = LockService.getScriptLock();
+  lock.waitLock(10000);
+  try {
+    const sheet = book.getSheetByName(TAB) || book.insertSheet(TAB);
+    if (sheet.getLastRow() === 0) {
+      const initial = [HEADERS, ...SAMPLE_ROWS];
+      sheet.getRange(1, 1, initial.length, HEADERS.length).setValues(initial);
+      sheet.setFrozenRows(1);
+    }
+    checkHeaders_(sheet);
+    PropertiesService.getScriptProperties().setProperty(&apos;ATLAS_SHEET_ID&apos;, book.getId());
+    SpreadsheetApp.flush();
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function checkHeaders_(sheet) {
+  const actual = sheet.getRange(1, 1, 1, HEADERS.length).getDisplayValues()[0];
+  if (!HEADERS.every((header, i) =&gt; actual[i] === header)) {
+    throw new Error(&apos;Expected these headers in &apos; + TAB + &apos;: &apos; + HEADERS.join(&apos;, &apos;));
+  }
+}
+
+function linkedSheet_() {
+  const id = PropertiesService.getScriptProperties().getProperty(&apos;ATLAS_SHEET_ID&apos;);
+  if (!id) throw new Error(&apos;Run setupTemplate in the bound Apps Script editor first.&apos;);
+  const sheet = SpreadsheetApp.openById(id).getSheetByName(TAB);
+  if (!sheet) throw new Error(&apos;Missing worksheet: &apos; + TAB);
+  checkHeaders_(sheet);
+  return sheet;
+}
+
+function getTemplateData() {
+  const sheet = linkedSheet_();
+  if (sheet.getLastRow() &lt; 2) return [];
+  const range = sheet.getRange(2, 1, sheet.getLastRow() - 1, HEADERS.length);
+  const raw = range.getValues();
+  const display = range.getDisplayValues();
+  return raw.map((row, i) =&gt; {
+    if (row.every(cell =&gt; cell === &apos;&apos;)) return null;
+    return row.map((value, j) =&gt; {
+      if (!NUMBER_COLUMNS.includes(j)) return display[i][j];
+      if (typeof value !== &apos;number&apos; || !Number.isFinite(value) || value &lt; 0) {
+        throw new Error(&apos;Expected a nonnegative number in &quot;&apos; + HEADERS[j] + &apos;&quot; on row &apos; + (i + 2) + &apos;.&apos;);
+      }
+      return value;
+    });
+  }).filter(row =&gt; row !== null);
+}</file><file path="templates/budget-runway/Index.html">&lt;!doctype html&gt;
+&lt;html lang=&quot;en&quot;&gt;&lt;head&gt;&lt;meta charset=&quot;utf-8&quot;&gt;&lt;meta name=&quot;viewport&quot; content=&quot;width=device-width, initial-scale=1&quot;&gt;&lt;title&gt;Budget Runway&lt;/title&gt;&lt;style&gt;
+*{box-sizing:border-box}
+ :root{font-family:Inter,&quot;Segoe UI&quot;,Arial,sans-serif;color-scheme:light;--ink:#17222d;--paper:#fbfcfe;--panel:white;--line:#dce1e6;--muted:#5b6977;--accent:#2761bd;--soft:#e8f2ff;color:var(--ink);background:var(--paper)}
+body{margin:0;background:var(--paper);color:var(--ink)}
+body.revenue-pulse{--ink:#f3f5ed;--paper:#15241e;--panel:#203129;--line:#3a4b41;--muted:#b4c3b7;--accent:#d1f57d;--soft:#344637;color-scheme:dark}
+body.project-board{--paper:#f4f1fc;--ink:#322848;--accent:#7857be;--soft:#e9e0f8;--line:#ddd7e9;--muted:#645c72}
+body.inventory-monitor{--paper:#f4f8f3;--ink:#193b33;--accent:#007d65;--soft:#deeee3;--line:#d3e0d7}
+body.request-desk{--paper:#fff2e9;--ink:#4c2e25;--accent:#a53e28;--soft:#f8ddcc;--line:#ebd6c8}
+body.budget-runway{--paper:#fff9e9;--ink:#3a301d;--accent:#a45513;--soft:#f9e8bd;--line:#e8dbc3}
+body.team-directory{--paper:#edf3fc;--ink:#24374c;--accent:#355fbb;--soft:#dae7fb;--line:#d3e0f0}
+
+main{max-width:980px;margin:auto;padding:26px 30px 37px}
+header{display:flex;align-items:center;gap:9px;padding-bottom:18px;border-bottom:1px solid var(--line);font-size:.78rem;font-weight:650;color:var(--muted)}
+header b{display:grid;place-content:center;width:23px;height:23px;border-radius:6px;color:var(--paper);background:var(--accent);font-size:.86rem}
+header span:last-child{margin-left:auto;font-size:.72rem}
+.pagehead{display:flex;gap:12px;justify-content:space-between;align-items:center;margin:22px 0 18px}
+h1,h2,h3,p{margin:0}
+h1{font-size:clamp(1.55rem,3.8vw,2.15rem);letter-spacing:-.055em;line-height:1.07}
+h2{font-size:1rem;letter-spacing:-.025em}
+.sub{color:var(--muted);font-size:.82rem;margin-top:6px}
+.stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-bottom:14px}
+.stat,.box,.person,.task{background:var(--panel);border:1px solid var(--line);border-radius:10px}
+.stat{padding:14px 16px}
+.stat span,small,.meta{font-size:.74rem;color:var(--muted)}
+.stat strong{font-size:clamp(1.4rem,3.5vw,2rem);letter-spacing:-.055em;font-weight:620;display:block;margin-top:6px;font-variant-numeric:tabular-nums}
+.box{padding:17px}
+.boxhead{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.chart{width:100%;height:auto;display:block;margin-top:10px}
+.chart text{font:11px Arial;fill:var(--muted)}
+.legend{font-size:.73rem;color:var(--muted);display:flex;align-items:center;gap:5px}
+.legend i{width:13px;height:3px;background:var(--accent);display:inline-block}
+.legend i.dash{margin-left:7px;background:repeating-linear-gradient(to right,var(--muted) 0 3px,transparent 3px 5px)}
+
+button,input,select,textarea{font:inherit;color:var(--ink)}
+select,input,textarea{background:var(--panel);border:1px solid var(--line);border-radius:7px;padding:9px 10px;font-size:.83rem;min-width:0;max-width:100%}
+button{cursor:pointer;background:var(--accent);color:white;border:0;border-radius:7px;padding:10px 15px;font-weight:650}
+.board{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:11px}
+.lane{background:#ebe6f4;padding:10px;border-radius:10px}
+.lane:nth-child(2){background:#e5eaf6}
+.lane:nth-child(3){background:#e3eee6}
+.lane h2{font-size:.83rem;margin:1px 0 11px}
+.count{float:right;color:#655d70}
+.task{padding:12px;margin-top:7px}
+.tag{display:inline-block;font-size:.68rem;font-weight:650;border-radius:4px;padding:3px 7px;background:var(--soft);color:var(--accent)}
+.task h3,.person h3{font-size:.91rem;line-height:1.3;margin:7px 0}
+.person h3{margin-bottom:3px}
+.avatar{height:27px;width:27px;background:var(--soft);color:var(--accent);border-radius:50%;display:inline-grid;place-items:center;font-weight:700;font-size:.72rem}
+.tablewrap{overflow:auto}
+table{border-collapse:collapse;width:100%;font-size:.84rem;text-align:left;white-space:nowrap}
+td,th{padding:12px 8px;border-bottom:1px solid var(--line)}
+th{color:var(--muted);font-size:.72rem;font-weight:600}
+.status{border-radius:12px;font-size:.69rem;padding:3px 8px;background:#deeee3;color:#246241}
+.status.low{background:#fff0cd;color:#855c14}
+.status.out{background:#fee1dc;color:#943b32}
+.formbox{max-width:650px}
+.formrow{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+label{font-size:.8rem;font-weight:650;display:block}
+label input,label select,label textarea{display:block;width:100%;margin:6px 0 12px}
+textarea{resize:vertical;min-height:72px}
+button:disabled{opacity:.6;cursor:wait}
+.formnote{font-size:.77rem;color:var(--muted);margin:10px 0}
+.budgetrow{display:grid;grid-template-columns:110px 1fr 55px;gap:14px;align-items:center;margin:17px 0;font-size:.83rem}
+.track{background:var(--soft);height:10px;border-radius:9px;overflow:hidden}
+.track i{display:block;background:var(--accent);height:100%;border-radius:9px}
+.people{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.person{padding:13px}
+.person .avatar{width:33px;height:33px}
+.person:nth-child(3n+2) .avatar{background:#dbefdf;color:#29613c}
+.person:nth-child(3n+3) .avatar{background:#f6ded6;color:#8c4d37}
+.person small{display:block;margin:8px 0}
+.message{font-size:.82rem;color:var(--muted);padding:12px 0}
+.error{color:#942b2b;background:#fff0ed;padding:14px;border-radius:7px}
+#feedback:empty{display:none}
+:focus-visible{outline:3px solid #5986f1;outline-offset:2px}
+@media(max-width:560px){main{padding:18px 14px}
+.pagehead{align-items:flex-start;flex-wrap:wrap}
+.stats{gap:5px}
+.stat{padding:9px}
+.board,.people{grid-template-columns:1fr}
+.formrow{grid-template-columns:1fr;gap:0}
+.budgetrow{grid-template-columns:80px 1fr 38px}
+.box{padding:12px}
+.boxhead{flex-wrap:wrap}
+.pagehead input{width:100%}
+}
+
+&lt;/style&gt;&lt;/head&gt;
+&lt;body class=&quot;budget-runway&quot;&gt;&lt;main&gt;&lt;header&gt;&lt;b aria-hidden=&quot;true&quot;&gt;◩&lt;/b&gt;&lt;span&gt;Planning workspace&lt;/span&gt;&lt;span id=&quot;mode&quot;&gt;&lt;/span&gt;&lt;/header&gt;&lt;div id=&quot;app&quot;&gt;&lt;/div&gt;&lt;p id=&quot;feedback&quot; role=&quot;status&quot;&gt;&lt;/p&gt;&lt;/main&gt;
+&lt;script&gt;
+const SAMPLE = [
+  [
+    &quot;Product&quot;,
+    120000,
+    82400
+  ],
+  [
+    &quot;Engineering&quot;,
+    180000,
+    138600
+  ],
+  [
+    &quot;Marketing&quot;,
+    90000,
+    78500
+  ],
+  [
+    &quot;Operations&quot;,
+    60000,
+    38900
+  ],
+  [
+    &quot;People&quot;,
+    45000,
+    31100
+  ]
+];
+const app = document.getElementById(&apos;app&apos;);
+const feedback = document.getElementById(&apos;feedback&apos;);
+const connected = Boolean(window.google &amp;&amp; google.script &amp;&amp; google.script.run);
+const money = value =&gt; new Intl.NumberFormat(&apos;en-US&apos;,{style:&apos;currency&apos;,currency:&apos;USD&apos;,maximumFractionDigits:0}).format(value);
+const integer = value =&gt; new Intl.NumberFormat(&apos;en-US&apos;,{maximumFractionDigits:0}).format(value);
+const esc = value =&gt; String(value ?? &apos;&apos;).replace(/[&amp;&lt;&gt;&quot;&apos;]/g, ch =&gt; ({&apos;&amp;&apos;:&apos;&amp;amp;&apos;,&apos;&lt;&apos;:&apos;&amp;lt;&apos;,&apos;&gt;&apos;:&apos;&amp;gt;&apos;,&apos;&quot;&apos;:&apos;&amp;quot;&apos;,&quot;&apos;&quot;:&apos;&amp;#39;&apos;}[ch]));
+const sum = (rows, index) =&gt; rows.reduce((total, row) =&gt; total + Number(row[index]), 0);
+const stat = (label, value) =&gt; &apos;&lt;div class=&quot;stat&quot;&gt;&lt;span&gt;&apos;+esc(label)+&apos;&lt;/span&gt;&lt;strong&gt;&apos;+esc(value)+&apos;&lt;/strong&gt;&lt;/div&gt;&apos;;
+const options = items =&gt; items.map(item =&gt; &apos;&lt;option&gt;&apos;+esc(item)+&apos;&lt;/option&gt;&apos;).join(&apos;&apos;);
+const title = (heading, sub, control=&apos;&apos;) =&gt; &apos;&lt;div class=&quot;pagehead&quot;&gt;&lt;div&gt;&lt;h1&gt;&apos;+heading+&apos;&lt;/h1&gt;&lt;p class=&quot;sub&quot;&gt;&apos;+sub+&apos;&lt;/p&gt;&lt;/div&gt;&apos;+control+&apos;&lt;/div&gt;&apos;;
+const panel = html =&gt; &apos;&lt;section class=&quot;box&quot;&gt;&apos;+html+&apos;&lt;/section&gt;&apos;;
+const empty = &apos;&lt;p class=&quot;message&quot;&gt;No matching records.&lt;/p&gt;&apos;;
+function fail(error) {
+  feedback.className = &apos;error&apos;;
+  feedback.textContent = error.message || String(error);
+}
+function start() {
+  document.getElementById(&apos;mode&apos;).textContent = connected ? &apos;Google Sheets&apos; : &apos;Sample data&apos;;
+  if (connected) {
+    google.script.run.withSuccessHandler(render).withFailureHandler(fail).getTemplateData();
+  } else {
+    render(SAMPLE);
+  }
+}
+function render(rows) {
+  const departments = [...new Set(rows.map(r=&gt;r[0]))].sort();
+  app.innerHTML = title(&apos;Budget runway&apos;,&apos;Department spending overview&apos;,&apos;&lt;select id=&quot;department&quot; aria-label=&quot;Filter department&quot;&gt;&lt;option value=&quot;&quot;&gt;All departments&lt;/option&gt;&apos;+options(departments)+&apos;&lt;/select&gt;&apos;)+&apos;&lt;div id=&quot;budget&quot;&gt;&lt;/div&gt;&apos;;
+  function update() {
+    const filter=document.getElementById(&apos;department&apos;).value;
+    const selected=rows.filter(r=&gt;!filter||r[0]===filter);
+    const budget=sum(selected,1), spend=sum(selected,2);
+    const bars=selected.map(r=&gt;{const used=r[1]&gt;0?r[2]/r[1]*100:null;return &apos;&lt;div class=&quot;budgetrow&quot;&gt;&lt;span&gt;&apos;+esc(r[0])+&apos;&lt;/span&gt;&lt;div class=&quot;track&quot;&gt;&lt;i style=&quot;width:&apos;+Math.min(100,Math.max(0,used||0))+&apos;%&quot;&gt;&lt;/i&gt;&lt;/div&gt;&lt;b&gt;&apos;+(used===null?&apos;—&apos;:Math.round(used)+&apos;%&apos;)+&apos;&lt;/b&gt;&lt;/div&gt;&apos;;}).join(&apos;&apos;);
+    document.getElementById(&apos;budget&apos;).innerHTML=&apos;&lt;div class=&quot;stats&quot;&gt;&apos;+stat(&apos;Total budget&apos;,money(budget))+stat(&apos;Actual spend&apos;,money(spend))+stat(&apos;Remaining&apos;,money(budget-spend))+&apos;&lt;/div&gt;&apos;+panel(&apos;&lt;h2&gt;Budget used by department&lt;/h2&gt;&apos;+(bars||empty));
+  }
+  document.getElementById(&apos;department&apos;).onchange=update;update();
+}
+start();
+&lt;/script&gt;&lt;/body&gt;&lt;/html&gt;</file><file path="templates/budget-runway/README.md"># Budget Runway
+
+Compare spend with budget and explore each department’s remaining funds.
+
+## Install
+
+1. Open a Google Sheet and choose **Extensions → Apps Script**. Use a separate bound script project for each template.
+2. Replace the default Code.gs with the supplied Code.gs. Choose **Add a file → HTML**, name it **Index**, and paste the supplied Index.html. Save both files.
+3. Select **setupTemplate** in the editor, click **Run**, and authorize it. Setup creates the **Atlas Budgets** worksheet and stores the spreadsheet ID in Script Properties. If that tab already contains data, setup validates the header row and preserves the records.
+4. Choose **Deploy → New deployment → Web app**. For a first test choose **Execute as me** and limit access to **Only myself**. Open the deployment URL. For team use, choose the audience appropriate to your Sheet data.
+5. Edit the worksheet and refresh the web app. To publish later code changes use **Deploy → Manage deployments → Edit → New version**.
+
+## Sheet columns
+
+Department | Budget | Spend
+
+Budget and spend must be nonnegative numbers in USD. Remaining funds equal budget minus spend. The utilization bar stops at 100%; its label shows the full percentage for overspent departments.
+
+## Local preview
+
+Open Index.html in a modern browser to try the sample data. A deployed Apps Script web app uses google.script.run to load the linked Sheet.
+
+[Google Apps Script web app documentation](https://developers.google.com/apps-script/guides/web)</file><file path="templates/inventory-monitor/Code.gs">const TITLE = &apos;Inventory Monitor&apos;;
+const TAB = &apos;Atlas Inventory&apos;;
+const HEADERS = [&quot;SKU&quot;,&quot;Item&quot;,&quot;Units&quot;,&quot;Reorder level&quot;,&quot;Unit cost&quot;];
+const SAMPLE_ROWS = [
+  [
+    &quot;ST-104&quot;,
+    &quot;Studio notebook&quot;,
+    128,
+    40,
+    9
+  ],
+  [
+    &quot;ST-107&quot;,
+    &quot;Brass desk clip&quot;,
+    18,
+    25,
+    4
+  ],
+  [
+    &quot;ST-112&quot;,
+    &quot;Canvas organizer&quot;,
+    64,
+    20,
+    24
+  ],
+  [
+    &quot;ST-126&quot;,
+    &quot;Desk tray&quot;,
+    0,
+    12,
+    19
+  ],
+  [
+    &quot;ST-134&quot;,
+    &quot;Graph paper pad&quot;,
+    91,
+    30,
+    6
+  ],
+  [
+    &quot;ST-141&quot;,
+    &quot;Cable keeper&quot;,
+    42,
+    15,
+    7
+  ]
+];
+const NUMBER_COLUMNS = [2,3,4];
+
+function doGet() {
+  return HtmlService.createHtmlOutputFromFile(&apos;Index&apos;)
+    .setTitle(TITLE)
+    .addMetaTag(&apos;viewport&apos;, &apos;width=device-width, initial-scale=1&apos;);
+}
+
+// Run once from the editor of a Sheets-bound project.
+function setupTemplate() {
+  const book = SpreadsheetApp.getActiveSpreadsheet();
+  if (!book) throw new Error(&apos;Open Extensions &gt; Apps Script from the Google Sheet you want to use.&apos;);
+  const lock = LockService.getScriptLock();
+  lock.waitLock(10000);
+  try {
+    const sheet = book.getSheetByName(TAB) || book.insertSheet(TAB);
+    if (sheet.getLastRow() === 0) {
+      const initial = [HEADERS, ...SAMPLE_ROWS];
+      sheet.getRange(1, 1, initial.length, HEADERS.length).setValues(initial);
+      sheet.setFrozenRows(1);
+    }
+    checkHeaders_(sheet);
+    PropertiesService.getScriptProperties().setProperty(&apos;ATLAS_SHEET_ID&apos;, book.getId());
+    SpreadsheetApp.flush();
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function checkHeaders_(sheet) {
+  const actual = sheet.getRange(1, 1, 1, HEADERS.length).getDisplayValues()[0];
+  if (!HEADERS.every((header, i) =&gt; actual[i] === header)) {
+    throw new Error(&apos;Expected these headers in &apos; + TAB + &apos;: &apos; + HEADERS.join(&apos;, &apos;));
+  }
+}
+
+function linkedSheet_() {
+  const id = PropertiesService.getScriptProperties().getProperty(&apos;ATLAS_SHEET_ID&apos;);
+  if (!id) throw new Error(&apos;Run setupTemplate in the bound Apps Script editor first.&apos;);
+  const sheet = SpreadsheetApp.openById(id).getSheetByName(TAB);
+  if (!sheet) throw new Error(&apos;Missing worksheet: &apos; + TAB);
+  checkHeaders_(sheet);
+  return sheet;
+}
+
+function getTemplateData() {
+  const sheet = linkedSheet_();
+  if (sheet.getLastRow() &lt; 2) return [];
+  const range = sheet.getRange(2, 1, sheet.getLastRow() - 1, HEADERS.length);
+  const raw = range.getValues();
+  const display = range.getDisplayValues();
+  return raw.map((row, i) =&gt; {
+    if (row.every(cell =&gt; cell === &apos;&apos;)) return null;
+    return row.map((value, j) =&gt; {
+      if (!NUMBER_COLUMNS.includes(j)) return display[i][j];
+      if (typeof value !== &apos;number&apos; || !Number.isFinite(value) || value &lt; 0) {
+        throw new Error(&apos;Expected a nonnegative number in &quot;&apos; + HEADERS[j] + &apos;&quot; on row &apos; + (i + 2) + &apos;.&apos;);
+      }
+      return value;
+    });
+  }).filter(row =&gt; row !== null);
+}</file><file path="templates/inventory-monitor/Index.html">&lt;!doctype html&gt;
+&lt;html lang=&quot;en&quot;&gt;&lt;head&gt;&lt;meta charset=&quot;utf-8&quot;&gt;&lt;meta name=&quot;viewport&quot; content=&quot;width=device-width, initial-scale=1&quot;&gt;&lt;title&gt;Inventory Monitor&lt;/title&gt;&lt;style&gt;
+*{box-sizing:border-box}
+ :root{font-family:Inter,&quot;Segoe UI&quot;,Arial,sans-serif;color-scheme:light;--ink:#17222d;--paper:#fbfcfe;--panel:white;--line:#dce1e6;--muted:#5b6977;--accent:#2761bd;--soft:#e8f2ff;color:var(--ink);background:var(--paper)}
+body{margin:0;background:var(--paper);color:var(--ink)}
+body.revenue-pulse{--ink:#f3f5ed;--paper:#15241e;--panel:#203129;--line:#3a4b41;--muted:#b4c3b7;--accent:#d1f57d;--soft:#344637;color-scheme:dark}
+body.project-board{--paper:#f4f1fc;--ink:#322848;--accent:#7857be;--soft:#e9e0f8;--line:#ddd7e9;--muted:#645c72}
+body.inventory-monitor{--paper:#f4f8f3;--ink:#193b33;--accent:#007d65;--soft:#deeee3;--line:#d3e0d7}
+body.request-desk{--paper:#fff2e9;--ink:#4c2e25;--accent:#a53e28;--soft:#f8ddcc;--line:#ebd6c8}
+body.budget-runway{--paper:#fff9e9;--ink:#3a301d;--accent:#a45513;--soft:#f9e8bd;--line:#e8dbc3}
+body.team-directory{--paper:#edf3fc;--ink:#24374c;--accent:#355fbb;--soft:#dae7fb;--line:#d3e0f0}
+
+main{max-width:980px;margin:auto;padding:26px 30px 37px}
+header{display:flex;align-items:center;gap:9px;padding-bottom:18px;border-bottom:1px solid var(--line);font-size:.78rem;font-weight:650;color:var(--muted)}
+header b{display:grid;place-content:center;width:23px;height:23px;border-radius:6px;color:var(--paper);background:var(--accent);font-size:.86rem}
+header span:last-child{margin-left:auto;font-size:.72rem}
+.pagehead{display:flex;gap:12px;justify-content:space-between;align-items:center;margin:22px 0 18px}
+h1,h2,h3,p{margin:0}
+h1{font-size:clamp(1.55rem,3.8vw,2.15rem);letter-spacing:-.055em;line-height:1.07}
+h2{font-size:1rem;letter-spacing:-.025em}
+.sub{color:var(--muted);font-size:.82rem;margin-top:6px}
+.stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-bottom:14px}
+.stat,.box,.person,.task{background:var(--panel);border:1px solid var(--line);border-radius:10px}
+.stat{padding:14px 16px}
+.stat span,small,.meta{font-size:.74rem;color:var(--muted)}
+.stat strong{font-size:clamp(1.4rem,3.5vw,2rem);letter-spacing:-.055em;font-weight:620;display:block;margin-top:6px;font-variant-numeric:tabular-nums}
+.box{padding:17px}
+.boxhead{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.chart{width:100%;height:auto;display:block;margin-top:10px}
+.chart text{font:11px Arial;fill:var(--muted)}
+.legend{font-size:.73rem;color:var(--muted);display:flex;align-items:center;gap:5px}
+.legend i{width:13px;height:3px;background:var(--accent);display:inline-block}
+.legend i.dash{margin-left:7px;background:repeating-linear-gradient(to right,var(--muted) 0 3px,transparent 3px 5px)}
+
+button,input,select,textarea{font:inherit;color:var(--ink)}
+select,input,textarea{background:var(--panel);border:1px solid var(--line);border-radius:7px;padding:9px 10px;font-size:.83rem;min-width:0;max-width:100%}
+button{cursor:pointer;background:var(--accent);color:white;border:0;border-radius:7px;padding:10px 15px;font-weight:650}
+.board{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:11px}
+.lane{background:#ebe6f4;padding:10px;border-radius:10px}
+.lane:nth-child(2){background:#e5eaf6}
+.lane:nth-child(3){background:#e3eee6}
+.lane h2{font-size:.83rem;margin:1px 0 11px}
+.count{float:right;color:#655d70}
+.task{padding:12px;margin-top:7px}
+.tag{display:inline-block;font-size:.68rem;font-weight:650;border-radius:4px;padding:3px 7px;background:var(--soft);color:var(--accent)}
+.task h3,.person h3{font-size:.91rem;line-height:1.3;margin:7px 0}
+.person h3{margin-bottom:3px}
+.avatar{height:27px;width:27px;background:var(--soft);color:var(--accent);border-radius:50%;display:inline-grid;place-items:center;font-weight:700;font-size:.72rem}
+.tablewrap{overflow:auto}
+table{border-collapse:collapse;width:100%;font-size:.84rem;text-align:left;white-space:nowrap}
+td,th{padding:12px 8px;border-bottom:1px solid var(--line)}
+th{color:var(--muted);font-size:.72rem;font-weight:600}
+.status{border-radius:12px;font-size:.69rem;padding:3px 8px;background:#deeee3;color:#246241}
+.status.low{background:#fff0cd;color:#855c14}
+.status.out{background:#fee1dc;color:#943b32}
+.formbox{max-width:650px}
+.formrow{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+label{font-size:.8rem;font-weight:650;display:block}
+label input,label select,label textarea{display:block;width:100%;margin:6px 0 12px}
+textarea{resize:vertical;min-height:72px}
+button:disabled{opacity:.6;cursor:wait}
+.formnote{font-size:.77rem;color:var(--muted);margin:10px 0}
+.budgetrow{display:grid;grid-template-columns:110px 1fr 55px;gap:14px;align-items:center;margin:17px 0;font-size:.83rem}
+.track{background:var(--soft);height:10px;border-radius:9px;overflow:hidden}
+.track i{display:block;background:var(--accent);height:100%;border-radius:9px}
+.people{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.person{padding:13px}
+.person .avatar{width:33px;height:33px}
+.person:nth-child(3n+2) .avatar{background:#dbefdf;color:#29613c}
+.person:nth-child(3n+3) .avatar{background:#f6ded6;color:#8c4d37}
+.person small{display:block;margin:8px 0}
+.message{font-size:.82rem;color:var(--muted);padding:12px 0}
+.error{color:#942b2b;background:#fff0ed;padding:14px;border-radius:7px}
+#feedback:empty{display:none}
+:focus-visible{outline:3px solid #5986f1;outline-offset:2px}
+@media(max-width:560px){main{padding:18px 14px}
+.pagehead{align-items:flex-start;flex-wrap:wrap}
+.stats{gap:5px}
+.stat{padding:9px}
+.board,.people{grid-template-columns:1fr}
+.formrow{grid-template-columns:1fr;gap:0}
+.budgetrow{grid-template-columns:80px 1fr 38px}
+.box{padding:12px}
+.boxhead{flex-wrap:wrap}
+.pagehead input{width:100%}
+}
+
+&lt;/style&gt;&lt;/head&gt;
+&lt;body class=&quot;inventory-monitor&quot;&gt;&lt;main&gt;&lt;header&gt;&lt;b aria-hidden=&quot;true&quot;&gt;▦&lt;/b&gt;&lt;span&gt;Supply workspace&lt;/span&gt;&lt;span id=&quot;mode&quot;&gt;&lt;/span&gt;&lt;/header&gt;&lt;div id=&quot;app&quot;&gt;&lt;/div&gt;&lt;p id=&quot;feedback&quot; role=&quot;status&quot;&gt;&lt;/p&gt;&lt;/main&gt;
+&lt;script&gt;
+const SAMPLE = [
+  [
+    &quot;ST-104&quot;,
+    &quot;Studio notebook&quot;,
+    128,
+    40,
+    9
+  ],
+  [
+    &quot;ST-107&quot;,
+    &quot;Brass desk clip&quot;,
+    18,
+    25,
+    4
+  ],
+  [
+    &quot;ST-112&quot;,
+    &quot;Canvas organizer&quot;,
+    64,
+    20,
+    24
+  ],
+  [
+    &quot;ST-126&quot;,
+    &quot;Desk tray&quot;,
+    0,
+    12,
+    19
+  ],
+  [
+    &quot;ST-134&quot;,
+    &quot;Graph paper pad&quot;,
+    91,
+    30,
+    6
+  ],
+  [
+    &quot;ST-141&quot;,
+    &quot;Cable keeper&quot;,
+    42,
+    15,
+    7
+  ]
+];
+const app = document.getElementById(&apos;app&apos;);
+const feedback = document.getElementById(&apos;feedback&apos;);
+const connected = Boolean(window.google &amp;&amp; google.script &amp;&amp; google.script.run);
+const money = value =&gt; new Intl.NumberFormat(&apos;en-US&apos;,{style:&apos;currency&apos;,currency:&apos;USD&apos;,maximumFractionDigits:0}).format(value);
+const integer = value =&gt; new Intl.NumberFormat(&apos;en-US&apos;,{maximumFractionDigits:0}).format(value);
+const esc = value =&gt; String(value ?? &apos;&apos;).replace(/[&amp;&lt;&gt;&quot;&apos;]/g, ch =&gt; ({&apos;&amp;&apos;:&apos;&amp;amp;&apos;,&apos;&lt;&apos;:&apos;&amp;lt;&apos;,&apos;&gt;&apos;:&apos;&amp;gt;&apos;,&apos;&quot;&apos;:&apos;&amp;quot;&apos;,&quot;&apos;&quot;:&apos;&amp;#39;&apos;}[ch]));
+const sum = (rows, index) =&gt; rows.reduce((total, row) =&gt; total + Number(row[index]), 0);
+const stat = (label, value) =&gt; &apos;&lt;div class=&quot;stat&quot;&gt;&lt;span&gt;&apos;+esc(label)+&apos;&lt;/span&gt;&lt;strong&gt;&apos;+esc(value)+&apos;&lt;/strong&gt;&lt;/div&gt;&apos;;
+const options = items =&gt; items.map(item =&gt; &apos;&lt;option&gt;&apos;+esc(item)+&apos;&lt;/option&gt;&apos;).join(&apos;&apos;);
+const title = (heading, sub, control=&apos;&apos;) =&gt; &apos;&lt;div class=&quot;pagehead&quot;&gt;&lt;div&gt;&lt;h1&gt;&apos;+heading+&apos;&lt;/h1&gt;&lt;p class=&quot;sub&quot;&gt;&apos;+sub+&apos;&lt;/p&gt;&lt;/div&gt;&apos;+control+&apos;&lt;/div&gt;&apos;;
+const panel = html =&gt; &apos;&lt;section class=&quot;box&quot;&gt;&apos;+html+&apos;&lt;/section&gt;&apos;;
+const empty = &apos;&lt;p class=&quot;message&quot;&gt;No matching records.&lt;/p&gt;&apos;;
+function fail(error) {
+  feedback.className = &apos;error&apos;;
+  feedback.textContent = error.message || String(error);
+}
+function start() {
+  document.getElementById(&apos;mode&apos;).textContent = connected ? &apos;Google Sheets&apos; : &apos;Sample data&apos;;
+  if (connected) {
+    google.script.run.withSuccessHandler(render).withFailureHandler(fail).getTemplateData();
+  } else {
+    render(SAMPLE);
+  }
+}
+function render(rows) {
+  app.innerHTML = title(&apos;Inventory monitor&apos;,&apos;Warehouse stock overview&apos;,&apos;&lt;input id=&quot;search&quot; type=&quot;search&quot; placeholder=&quot;Search inventory&quot; aria-label=&quot;Search inventory&quot;&gt;&apos;)+&apos;&lt;div class=&quot;stats&quot;&gt;&apos;+stat(&apos;Units on hand&apos;,integer(sum(rows,2)))+stat(&apos;Stock value&apos;,money(rows.reduce((v,r)=&gt;v+r[2]*r[4],0)))+stat(&apos;Reorder alerts&apos;,rows.filter(r=&gt;r[2]&lt;=r[3]).length)+&apos;&lt;/div&gt;&apos;+panel(&apos;&lt;h2&gt;Stock ledger&lt;/h2&gt;&lt;div class=&quot;tablewrap&quot;&gt;&lt;table&gt;&lt;thead&gt;&lt;tr&gt;&lt;th&gt;Item&lt;/th&gt;&lt;th&gt;SKU&lt;/th&gt;&lt;th&gt;On hand&lt;/th&gt;&lt;th&gt;Status&lt;/th&gt;&lt;/tr&gt;&lt;/thead&gt;&lt;tbody id=&quot;items&quot;&gt;&lt;/tbody&gt;&lt;/table&gt;&lt;/div&gt;&apos;);
+  function update() {
+    const query = document.getElementById(&apos;search&apos;).value.trim().toLowerCase();
+    document.getElementById(&apos;items&apos;).innerHTML = rows.filter(r =&gt; (r[0]+&apos; &apos;+r[1]).toLowerCase().includes(query)).map(r =&gt; {
+      const status = r[2]===0 ? [&apos;out&apos;,&apos;Out of stock&apos;] : r[2]&lt;=r[3] ? [&apos;low&apos;,&apos;Reorder&apos;] : [&apos;&apos;,&apos;In stock&apos;];
+      return &apos;&lt;tr&gt;&lt;td&gt;&apos;+esc(r[1])+&apos;&lt;/td&gt;&lt;td&gt;&apos;+esc(r[0])+&apos;&lt;/td&gt;&lt;td&gt;&apos;+integer(r[2])+&apos;&lt;/td&gt;&lt;td&gt;&lt;span class=&quot;status &apos;+status[0]+&apos;&quot;&gt;&apos;+status[1]+&apos;&lt;/span&gt;&lt;/td&gt;&lt;/tr&gt;&apos;;
+    }).join(&apos;&apos;) || &apos;&lt;tr&gt;&lt;td colspan=&quot;4&quot;&gt;No matching items.&lt;/td&gt;&lt;/tr&gt;&apos;;
+  }
+  document.getElementById(&apos;search&apos;).oninput = update; update();
+}
+start();
+&lt;/script&gt;&lt;/body&gt;&lt;/html&gt;</file><file path="templates/inventory-monitor/README.md"># Inventory Monitor
+
+See units on hand, stock value, and the items that need reordering.
+
+## Install
+
+1. Open a Google Sheet and choose **Extensions → Apps Script**. Use a separate bound script project for each template.
+2. Replace the default Code.gs with the supplied Code.gs. Choose **Add a file → HTML**, name it **Index**, and paste the supplied Index.html. Save both files.
+3. Select **setupTemplate** in the editor, click **Run**, and authorize it. Setup creates the **Atlas Inventory** worksheet and stores the spreadsheet ID in Script Properties. If that tab already contains data, setup validates the header row and preserves the records.
+4. Choose **Deploy → New deployment → Web app**. For a first test choose **Execute as me** and limit access to **Only myself**. Open the deployment URL. For team use, choose the audience appropriate to your Sheet data.
+5. Edit the worksheet and refresh the web app. To publish later code changes use **Deploy → Manage deployments → Edit → New version**.
+
+## Sheet columns
+
+SKU | Item | Units | Reorder level | Unit cost
+
+Units, reorder level, and unit cost must be nonnegative numbers. Units at or below the reorder level count toward alerts. Unit cost is in USD.
+
+## Local preview
+
+Open Index.html in a modern browser to try the sample data. A deployed Apps Script web app uses google.script.run to load the linked Sheet.
+
+[Google Apps Script web app documentation](https://developers.google.com/apps-script/guides/web)</file><file path="templates/project-board/Code.gs">const TITLE = &apos;Project Board&apos;;
+const TAB = &apos;Atlas Projects&apos;;
+const HEADERS = [&quot;Task&quot;,&quot;Stage&quot;,&quot;Owner&quot;,&quot;Team&quot;];
+const SAMPLE_ROWS = [
+  [
+    &quot;Refresh onboarding flow&quot;,
+    &quot;Planned&quot;,
+    &quot;Maya&quot;,
+    &quot;Design&quot;
+  ],
+  [
+    &quot;Audit form labels&quot;,
+    &quot;Planned&quot;,
+    &quot;Luca&quot;,
+    &quot;Product&quot;
+  ],
+  [
+    &quot;Scope reporting API&quot;,
+    &quot;Planned&quot;,
+    &quot;Ari&quot;,
+    &quot;Engineering&quot;
+  ],
+  [
+    &quot;Build settings view&quot;,
+    &quot;In progress&quot;,
+    &quot;Ari&quot;,
+    &quot;Engineering&quot;
+  ],
+  [
+    &quot;Review Q3 roadmap&quot;,
+    &quot;In progress&quot;,
+    &quot;Luca&quot;,
+    &quot;Product&quot;
+  ],
+  [
+    &quot;Ship design tokens&quot;,
+    &quot;Complete&quot;,
+    &quot;Maya&quot;,
+    &quot;Design&quot;
+  ],
+  [
+    &quot;Publish release notes&quot;,
+    &quot;Complete&quot;,
+    &quot;Luca&quot;,
+    &quot;Product&quot;
+  ]
+];
+const NUMBER_COLUMNS = [];
+
+function doGet() {
+  return HtmlService.createHtmlOutputFromFile(&apos;Index&apos;)
+    .setTitle(TITLE)
+    .addMetaTag(&apos;viewport&apos;, &apos;width=device-width, initial-scale=1&apos;);
+}
+
+// Run once from the editor of a Sheets-bound project.
+function setupTemplate() {
+  const book = SpreadsheetApp.getActiveSpreadsheet();
+  if (!book) throw new Error(&apos;Open Extensions &gt; Apps Script from the Google Sheet you want to use.&apos;);
+  const lock = LockService.getScriptLock();
+  lock.waitLock(10000);
+  try {
+    const sheet = book.getSheetByName(TAB) || book.insertSheet(TAB);
+    if (sheet.getLastRow() === 0) {
+      const initial = [HEADERS, ...SAMPLE_ROWS];
+      sheet.getRange(1, 1, initial.length, HEADERS.length).setValues(initial);
+      sheet.setFrozenRows(1);
+    }
+    checkHeaders_(sheet);
+    PropertiesService.getScriptProperties().setProperty(&apos;ATLAS_SHEET_ID&apos;, book.getId());
+    SpreadsheetApp.flush();
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function checkHeaders_(sheet) {
+  const actual = sheet.getRange(1, 1, 1, HEADERS.length).getDisplayValues()[0];
+  if (!HEADERS.every((header, i) =&gt; actual[i] === header)) {
+    throw new Error(&apos;Expected these headers in &apos; + TAB + &apos;: &apos; + HEADERS.join(&apos;, &apos;));
+  }
+}
+
+function linkedSheet_() {
+  const id = PropertiesService.getScriptProperties().getProperty(&apos;ATLAS_SHEET_ID&apos;);
+  if (!id) throw new Error(&apos;Run setupTemplate in the bound Apps Script editor first.&apos;);
+  const sheet = SpreadsheetApp.openById(id).getSheetByName(TAB);
+  if (!sheet) throw new Error(&apos;Missing worksheet: &apos; + TAB);
+  checkHeaders_(sheet);
+  return sheet;
+}
+
+function getTemplateData() {
+  const sheet = linkedSheet_();
+  if (sheet.getLastRow() &lt; 2) return [];
+  const range = sheet.getRange(2, 1, sheet.getLastRow() - 1, HEADERS.length);
+  const raw = range.getValues();
+  const display = range.getDisplayValues();
+  return raw.map((row, i) =&gt; {
+    if (row.every(cell =&gt; cell === &apos;&apos;)) return null;
+    return row.map((value, j) =&gt; {
+      if (!NUMBER_COLUMNS.includes(j)) return display[i][j];
+      if (typeof value !== &apos;number&apos; || !Number.isFinite(value) || value &lt; 0) {
+        throw new Error(&apos;Expected a nonnegative number in &quot;&apos; + HEADERS[j] + &apos;&quot; on row &apos; + (i + 2) + &apos;.&apos;);
+      }
+      return value;
+    });
+  }).filter(row =&gt; row !== null);
+}</file><file path="templates/project-board/Index.html">&lt;!doctype html&gt;
+&lt;html lang=&quot;en&quot;&gt;&lt;head&gt;&lt;meta charset=&quot;utf-8&quot;&gt;&lt;meta name=&quot;viewport&quot; content=&quot;width=device-width, initial-scale=1&quot;&gt;&lt;title&gt;Project Board&lt;/title&gt;&lt;style&gt;
+*{box-sizing:border-box}
+ :root{font-family:Inter,&quot;Segoe UI&quot;,Arial,sans-serif;color-scheme:light;--ink:#17222d;--paper:#fbfcfe;--panel:white;--line:#dce1e6;--muted:#5b6977;--accent:#2761bd;--soft:#e8f2ff;color:var(--ink);background:var(--paper)}
+body{margin:0;background:var(--paper);color:var(--ink)}
+body.revenue-pulse{--ink:#f3f5ed;--paper:#15241e;--panel:#203129;--line:#3a4b41;--muted:#b4c3b7;--accent:#d1f57d;--soft:#344637;color-scheme:dark}
+body.project-board{--paper:#f4f1fc;--ink:#322848;--accent:#7857be;--soft:#e9e0f8;--line:#ddd7e9;--muted:#645c72}
+body.inventory-monitor{--paper:#f4f8f3;--ink:#193b33;--accent:#007d65;--soft:#deeee3;--line:#d3e0d7}
+body.request-desk{--paper:#fff2e9;--ink:#4c2e25;--accent:#a53e28;--soft:#f8ddcc;--line:#ebd6c8}
+body.budget-runway{--paper:#fff9e9;--ink:#3a301d;--accent:#a45513;--soft:#f9e8bd;--line:#e8dbc3}
+body.team-directory{--paper:#edf3fc;--ink:#24374c;--accent:#355fbb;--soft:#dae7fb;--line:#d3e0f0}
+
+main{max-width:980px;margin:auto;padding:26px 30px 37px}
+header{display:flex;align-items:center;gap:9px;padding-bottom:18px;border-bottom:1px solid var(--line);font-size:.78rem;font-weight:650;color:var(--muted)}
+header b{display:grid;place-content:center;width:23px;height:23px;border-radius:6px;color:var(--paper);background:var(--accent);font-size:.86rem}
+header span:last-child{margin-left:auto;font-size:.72rem}
+.pagehead{display:flex;gap:12px;justify-content:space-between;align-items:center;margin:22px 0 18px}
+h1,h2,h3,p{margin:0}
+h1{font-size:clamp(1.55rem,3.8vw,2.15rem);letter-spacing:-.055em;line-height:1.07}
+h2{font-size:1rem;letter-spacing:-.025em}
+.sub{color:var(--muted);font-size:.82rem;margin-top:6px}
+.stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-bottom:14px}
+.stat,.box,.person,.task{background:var(--panel);border:1px solid var(--line);border-radius:10px}
+.stat{padding:14px 16px}
+.stat span,small,.meta{font-size:.74rem;color:var(--muted)}
+.stat strong{font-size:clamp(1.4rem,3.5vw,2rem);letter-spacing:-.055em;font-weight:620;display:block;margin-top:6px;font-variant-numeric:tabular-nums}
+.box{padding:17px}
+.boxhead{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.chart{width:100%;height:auto;display:block;margin-top:10px}
+.chart text{font:11px Arial;fill:var(--muted)}
+.legend{font-size:.73rem;color:var(--muted);display:flex;align-items:center;gap:5px}
+.legend i{width:13px;height:3px;background:var(--accent);display:inline-block}
+.legend i.dash{margin-left:7px;background:repeating-linear-gradient(to right,var(--muted) 0 3px,transparent 3px 5px)}
+
+button,input,select,textarea{font:inherit;color:var(--ink)}
+select,input,textarea{background:var(--panel);border:1px solid var(--line);border-radius:7px;padding:9px 10px;font-size:.83rem;min-width:0;max-width:100%}
+button{cursor:pointer;background:var(--accent);color:white;border:0;border-radius:7px;padding:10px 15px;font-weight:650}
+.board{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:11px}
+.lane{background:#ebe6f4;padding:10px;border-radius:10px}
+.lane:nth-child(2){background:#e5eaf6}
+.lane:nth-child(3){background:#e3eee6}
+.lane h2{font-size:.83rem;margin:1px 0 11px}
+.count{float:right;color:#655d70}
+.task{padding:12px;margin-top:7px}
+.tag{display:inline-block;font-size:.68rem;font-weight:650;border-radius:4px;padding:3px 7px;background:var(--soft);color:var(--accent)}
+.task h3,.person h3{font-size:.91rem;line-height:1.3;margin:7px 0}
+.person h3{margin-bottom:3px}
+.avatar{height:27px;width:27px;background:var(--soft);color:var(--accent);border-radius:50%;display:inline-grid;place-items:center;font-weight:700;font-size:.72rem}
+.tablewrap{overflow:auto}
+table{border-collapse:collapse;width:100%;font-size:.84rem;text-align:left;white-space:nowrap}
+td,th{padding:12px 8px;border-bottom:1px solid var(--line)}
+th{color:var(--muted);font-size:.72rem;font-weight:600}
+.status{border-radius:12px;font-size:.69rem;padding:3px 8px;background:#deeee3;color:#246241}
+.status.low{background:#fff0cd;color:#855c14}
+.status.out{background:#fee1dc;color:#943b32}
+.formbox{max-width:650px}
+.formrow{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+label{font-size:.8rem;font-weight:650;display:block}
+label input,label select,label textarea{display:block;width:100%;margin:6px 0 12px}
+textarea{resize:vertical;min-height:72px}
+button:disabled{opacity:.6;cursor:wait}
+.formnote{font-size:.77rem;color:var(--muted);margin:10px 0}
+.budgetrow{display:grid;grid-template-columns:110px 1fr 55px;gap:14px;align-items:center;margin:17px 0;font-size:.83rem}
+.track{background:var(--soft);height:10px;border-radius:9px;overflow:hidden}
+.track i{display:block;background:var(--accent);height:100%;border-radius:9px}
+.people{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.person{padding:13px}
+.person .avatar{width:33px;height:33px}
+.person:nth-child(3n+2) .avatar{background:#dbefdf;color:#29613c}
+.person:nth-child(3n+3) .avatar{background:#f6ded6;color:#8c4d37}
+.person small{display:block;margin:8px 0}
+.message{font-size:.82rem;color:var(--muted);padding:12px 0}
+.error{color:#942b2b;background:#fff0ed;padding:14px;border-radius:7px}
+#feedback:empty{display:none}
+:focus-visible{outline:3px solid #5986f1;outline-offset:2px}
+@media(max-width:560px){main{padding:18px 14px}
+.pagehead{align-items:flex-start;flex-wrap:wrap}
+.stats{gap:5px}
+.stat{padding:9px}
+.board,.people{grid-template-columns:1fr}
+.formrow{grid-template-columns:1fr;gap:0}
+.budgetrow{grid-template-columns:80px 1fr 38px}
+.box{padding:12px}
+.boxhead{flex-wrap:wrap}
+.pagehead input{width:100%}
+}
+
+&lt;/style&gt;&lt;/head&gt;
+&lt;body class=&quot;project-board&quot;&gt;&lt;main&gt;&lt;header&gt;&lt;b aria-hidden=&quot;true&quot;&gt;▤&lt;/b&gt;&lt;span&gt;Studio workspace&lt;/span&gt;&lt;span id=&quot;mode&quot;&gt;&lt;/span&gt;&lt;/header&gt;&lt;div id=&quot;app&quot;&gt;&lt;/div&gt;&lt;p id=&quot;feedback&quot; role=&quot;status&quot;&gt;&lt;/p&gt;&lt;/main&gt;
+&lt;script&gt;
+const SAMPLE = [
+  [
+    &quot;Refresh onboarding flow&quot;,
+    &quot;Planned&quot;,
+    &quot;Maya&quot;,
+    &quot;Design&quot;
+  ],
+  [
+    &quot;Audit form labels&quot;,
+    &quot;Planned&quot;,
+    &quot;Luca&quot;,
+    &quot;Product&quot;
+  ],
+  [
+    &quot;Scope reporting API&quot;,
+    &quot;Planned&quot;,
+    &quot;Ari&quot;,
+    &quot;Engineering&quot;
+  ],
+  [
+    &quot;Build settings view&quot;,
+    &quot;In progress&quot;,
+    &quot;Ari&quot;,
+    &quot;Engineering&quot;
+  ],
+  [
+    &quot;Review Q3 roadmap&quot;,
+    &quot;In progress&quot;,
+    &quot;Luca&quot;,
+    &quot;Product&quot;
+  ],
+  [
+    &quot;Ship design tokens&quot;,
+    &quot;Complete&quot;,
+    &quot;Maya&quot;,
+    &quot;Design&quot;
+  ],
+  [
+    &quot;Publish release notes&quot;,
+    &quot;Complete&quot;,
+    &quot;Luca&quot;,
+    &quot;Product&quot;
+  ]
+];
+const app = document.getElementById(&apos;app&apos;);
+const feedback = document.getElementById(&apos;feedback&apos;);
+const connected = Boolean(window.google &amp;&amp; google.script &amp;&amp; google.script.run);
+const money = value =&gt; new Intl.NumberFormat(&apos;en-US&apos;,{style:&apos;currency&apos;,currency:&apos;USD&apos;,maximumFractionDigits:0}).format(value);
+const integer = value =&gt; new Intl.NumberFormat(&apos;en-US&apos;,{maximumFractionDigits:0}).format(value);
+const esc = value =&gt; String(value ?? &apos;&apos;).replace(/[&amp;&lt;&gt;&quot;&apos;]/g, ch =&gt; ({&apos;&amp;&apos;:&apos;&amp;amp;&apos;,&apos;&lt;&apos;:&apos;&amp;lt;&apos;,&apos;&gt;&apos;:&apos;&amp;gt;&apos;,&apos;&quot;&apos;:&apos;&amp;quot;&apos;,&quot;&apos;&quot;:&apos;&amp;#39;&apos;}[ch]));
+const sum = (rows, index) =&gt; rows.reduce((total, row) =&gt; total + Number(row[index]), 0);
+const stat = (label, value) =&gt; &apos;&lt;div class=&quot;stat&quot;&gt;&lt;span&gt;&apos;+esc(label)+&apos;&lt;/span&gt;&lt;strong&gt;&apos;+esc(value)+&apos;&lt;/strong&gt;&lt;/div&gt;&apos;;
+const options = items =&gt; items.map(item =&gt; &apos;&lt;option&gt;&apos;+esc(item)+&apos;&lt;/option&gt;&apos;).join(&apos;&apos;);
+const title = (heading, sub, control=&apos;&apos;) =&gt; &apos;&lt;div class=&quot;pagehead&quot;&gt;&lt;div&gt;&lt;h1&gt;&apos;+heading+&apos;&lt;/h1&gt;&lt;p class=&quot;sub&quot;&gt;&apos;+sub+&apos;&lt;/p&gt;&lt;/div&gt;&apos;+control+&apos;&lt;/div&gt;&apos;;
+const panel = html =&gt; &apos;&lt;section class=&quot;box&quot;&gt;&apos;+html+&apos;&lt;/section&gt;&apos;;
+const empty = &apos;&lt;p class=&quot;message&quot;&gt;No matching records.&lt;/p&gt;&apos;;
+function fail(error) {
+  feedback.className = &apos;error&apos;;
+  feedback.textContent = error.message || String(error);
+}
+function start() {
+  document.getElementById(&apos;mode&apos;).textContent = connected ? &apos;Google Sheets&apos; : &apos;Sample data&apos;;
+  if (connected) {
+    google.script.run.withSuccessHandler(render).withFailureHandler(fail).getTemplateData();
+  } else {
+    render(SAMPLE);
+  }
+}
+function render(rows) {
+  const owners = [...new Set(rows.map(row =&gt; row[2]))].sort();
+  app.innerHTML = title(&apos;Project board&apos;,&apos;Team delivery workspace&apos;,&apos;&lt;select id=&quot;owner&quot; aria-label=&quot;Filter by owner&quot;&gt;&lt;option value=&quot;&quot;&gt;All owners&lt;/option&gt;&apos;+options(owners)+&apos;&lt;/select&gt;&apos;)+&apos;&lt;div class=&quot;board&quot; id=&quot;board&quot;&gt;&lt;/div&gt;&apos;;
+  function update() {
+    const owner = document.getElementById(&apos;owner&apos;).value;
+    document.getElementById(&apos;board&apos;).innerHTML = [&apos;Planned&apos;,&apos;In progress&apos;,&apos;Complete&apos;].map(stage =&gt; {
+      const tasks = rows.filter(row =&gt; row[1]===stage &amp;&amp; (!owner || row[2]===owner));
+      return &apos;&lt;section class=&quot;lane&quot;&gt;&lt;h2&gt;&apos;+stage+&apos; &lt;span class=&quot;count&quot;&gt;&apos;+tasks.length+&apos;&lt;/span&gt;&lt;/h2&gt;&apos;+ (tasks.map(row =&gt; &apos;&lt;article class=&quot;task&quot;&gt;&lt;span class=&quot;tag&quot;&gt;&apos;+esc(row[3])+&apos;&lt;/span&gt;&lt;h3&gt;&apos;+esc(row[0])+&apos;&lt;/h3&gt;&lt;small&gt;&apos;+esc(row[2])+&apos;&lt;/small&gt;&lt;/article&gt;&apos;).join(&apos;&apos;) || empty)+&apos;&lt;/section&gt;&apos;;
+    }).join(&apos;&apos;);
+  }
+  document.getElementById(&apos;owner&apos;).onchange = update; update();
+}
+start();
+&lt;/script&gt;&lt;/body&gt;&lt;/html&gt;</file><file path="templates/project-board/README.md"># Project Board
+
+Follow work across three stages and filter the board by project owner.
+
+## Install
+
+1. Open a Google Sheet and choose **Extensions → Apps Script**. Use a separate bound script project for each template.
+2. Replace the default Code.gs with the supplied Code.gs. Choose **Add a file → HTML**, name it **Index**, and paste the supplied Index.html. Save both files.
+3. Select **setupTemplate** in the editor, click **Run**, and authorize it. Setup creates the **Atlas Projects** worksheet and stores the spreadsheet ID in Script Properties. If that tab already contains data, setup validates the header row and preserves the records.
+4. Choose **Deploy → New deployment → Web app**. For a first test choose **Execute as me** and limit access to **Only myself**. Open the deployment URL. For team use, choose the audience appropriate to your Sheet data.
+5. Edit the worksheet and refresh the web app. To publish later code changes use **Deploy → Manage deployments → Edit → New version**.
+
+## Sheet columns
+
+Task | Stage | Owner | Team
+
+Use one of these exact Stage values: Planned, In progress, Complete. Each row is one task; change its stage in the sheet to move it between columns.
+
+## Local preview
+
+Open Index.html in a modern browser to try the sample data. A deployed Apps Script web app uses google.script.run to load the linked Sheet.
+
+[Google Apps Script web app documentation](https://developers.google.com/apps-script/guides/web)</file><file path="templates/request-desk/Code.gs">const TITLE = &apos;Request Desk&apos;;
+const TAB = &apos;Atlas Requests&apos;;
+const HEADERS = [&quot;Request ID&quot;,&quot;Submitted&quot;,&quot;Requester&quot;,&quot;Category&quot;,&quot;Summary&quot;];
+const SAMPLE_ROWS = [];
+
+function doGet() {
+  return HtmlService.createHtmlOutputFromFile(&apos;Index&apos;)
+    .setTitle(TITLE)
+    .addMetaTag(&apos;viewport&apos;, &apos;width=device-width, initial-scale=1&apos;);
+}
+
+// Run once from the editor of a Sheets-bound project.
+function setupTemplate() {
+  const book = SpreadsheetApp.getActiveSpreadsheet();
+  if (!book) throw new Error(&apos;Open Extensions &gt; Apps Script from the Google Sheet you want to use.&apos;);
+  const lock = LockService.getScriptLock();
+  lock.waitLock(10000);
+  try {
+    const sheet = book.getSheetByName(TAB) || book.insertSheet(TAB);
+    if (sheet.getLastRow() === 0) {
+      const initial = [HEADERS, ...SAMPLE_ROWS];
+      sheet.getRange(1, 1, initial.length, HEADERS.length).setValues(initial);
+      sheet.setFrozenRows(1);
+    }
+    checkHeaders_(sheet);
+    PropertiesService.getScriptProperties().setProperty(&apos;ATLAS_SHEET_ID&apos;, book.getId());
+    SpreadsheetApp.flush();
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function checkHeaders_(sheet) {
+  const actual = sheet.getRange(1, 1, 1, HEADERS.length).getDisplayValues()[0];
+  if (!HEADERS.every((header, i) =&gt; actual[i] === header)) {
+    throw new Error(&apos;Expected these headers in &apos; + TAB + &apos;: &apos; + HEADERS.join(&apos;, &apos;));
+  }
+}
+
+function linkedSheet_() {
+  const id = PropertiesService.getScriptProperties().getProperty(&apos;ATLAS_SHEET_ID&apos;);
+  if (!id) throw new Error(&apos;Run setupTemplate in the bound Apps Script editor first.&apos;);
+  const sheet = SpreadsheetApp.openById(id).getSheetByName(TAB);
+  if (!sheet) throw new Error(&apos;Missing worksheet: &apos; + TAB);
+  checkHeaders_(sheet);
+  return sheet;
+}
+
+// Intake users can submit without reading anyone else&apos;s requests.
+function getTemplateData() {
+  linkedSheet_();
+  return [];
+}
+
+function submitRequest(data) {
+  if (!data || typeof data.id !== &apos;string&apos; || !/^[0-9a-f-]{36}$/i.test(data.id)) {
+    throw new Error(&apos;Invalid request identifier.&apos;);
+  }
+  const name = String(data.requester || &apos;&apos;).trim();
+  const summary = String(data.summary || &apos;&apos;).trim();
+  if (!name || name.length &gt; 80 || summary.length &lt; 5 || summary.length &gt; 500 ||
+      ![&apos;Access&apos;, &apos;Reporting&apos;, &apos;Operations&apos;, &apos;Other&apos;].includes(data.category)) {
+    throw new Error(&apos;Enter a valid name, category, and request summary.&apos;);
+  }
+  const lock = LockService.getScriptLock();
+  lock.waitLock(10000);
+  try {
+    const sheet = linkedSheet_();
+    const lastRow = sheet.getLastRow();
+    if (lastRow &gt; 1 &amp;&amp; sheet.getRange(2, 1, lastRow - 1, 1)
+      .createTextFinder(data.id).matchEntireCell(true).findNext()) return data.id;
+    // Prefix formula-like input so Sheets stores it as text.
+    const plainText = value =&gt; /^[=+@-]/.test(value) ? &quot;&apos;&quot; + value : value;
+    sheet.appendRow([data.id, new Date(), plainText(name), data.category, plainText(summary)]);
+    SpreadsheetApp.flush();
+    return data.id;
+  } finally {
+    lock.releaseLock();
+  }
+}</file><file path="templates/request-desk/Index.html">&lt;!doctype html&gt;
+&lt;html lang=&quot;en&quot;&gt;&lt;head&gt;&lt;meta charset=&quot;utf-8&quot;&gt;&lt;meta name=&quot;viewport&quot; content=&quot;width=device-width, initial-scale=1&quot;&gt;&lt;title&gt;Request Desk&lt;/title&gt;&lt;style&gt;
+*{box-sizing:border-box}
+ :root{font-family:Inter,&quot;Segoe UI&quot;,Arial,sans-serif;color-scheme:light;--ink:#17222d;--paper:#fbfcfe;--panel:white;--line:#dce1e6;--muted:#5b6977;--accent:#2761bd;--soft:#e8f2ff;color:var(--ink);background:var(--paper)}
+body{margin:0;background:var(--paper);color:var(--ink)}
+body.revenue-pulse{--ink:#f3f5ed;--paper:#15241e;--panel:#203129;--line:#3a4b41;--muted:#b4c3b7;--accent:#d1f57d;--soft:#344637;color-scheme:dark}
+body.project-board{--paper:#f4f1fc;--ink:#322848;--accent:#7857be;--soft:#e9e0f8;--line:#ddd7e9;--muted:#645c72}
+body.inventory-monitor{--paper:#f4f8f3;--ink:#193b33;--accent:#007d65;--soft:#deeee3;--line:#d3e0d7}
+body.request-desk{--paper:#fff2e9;--ink:#4c2e25;--accent:#a53e28;--soft:#f8ddcc;--line:#ebd6c8}
+body.budget-runway{--paper:#fff9e9;--ink:#3a301d;--accent:#a45513;--soft:#f9e8bd;--line:#e8dbc3}
+body.team-directory{--paper:#edf3fc;--ink:#24374c;--accent:#355fbb;--soft:#dae7fb;--line:#d3e0f0}
+
+main{max-width:980px;margin:auto;padding:26px 30px 37px}
+header{display:flex;align-items:center;gap:9px;padding-bottom:18px;border-bottom:1px solid var(--line);font-size:.78rem;font-weight:650;color:var(--muted)}
+header b{display:grid;place-content:center;width:23px;height:23px;border-radius:6px;color:var(--paper);background:var(--accent);font-size:.86rem}
+header span:last-child{margin-left:auto;font-size:.72rem}
+.pagehead{display:flex;gap:12px;justify-content:space-between;align-items:center;margin:22px 0 18px}
+h1,h2,h3,p{margin:0}
+h1{font-size:clamp(1.55rem,3.8vw,2.15rem);letter-spacing:-.055em;line-height:1.07}
+h2{font-size:1rem;letter-spacing:-.025em}
+.sub{color:var(--muted);font-size:.82rem;margin-top:6px}
+.stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-bottom:14px}
+.stat,.box,.person,.task{background:var(--panel);border:1px solid var(--line);border-radius:10px}
+.stat{padding:14px 16px}
+.stat span,small,.meta{font-size:.74rem;color:var(--muted)}
+.stat strong{font-size:clamp(1.4rem,3.5vw,2rem);letter-spacing:-.055em;font-weight:620;display:block;margin-top:6px;font-variant-numeric:tabular-nums}
+.box{padding:17px}
+.boxhead{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.chart{width:100%;height:auto;display:block;margin-top:10px}
+.chart text{font:11px Arial;fill:var(--muted)}
+.legend{font-size:.73rem;color:var(--muted);display:flex;align-items:center;gap:5px}
+.legend i{width:13px;height:3px;background:var(--accent);display:inline-block}
+.legend i.dash{margin-left:7px;background:repeating-linear-gradient(to right,var(--muted) 0 3px,transparent 3px 5px)}
+
+button,input,select,textarea{font:inherit;color:var(--ink)}
+select,input,textarea{background:var(--panel);border:1px solid var(--line);border-radius:7px;padding:9px 10px;font-size:.83rem;min-width:0;max-width:100%}
+button{cursor:pointer;background:var(--accent);color:white;border:0;border-radius:7px;padding:10px 15px;font-weight:650}
+.board{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:11px}
+.lane{background:#ebe6f4;padding:10px;border-radius:10px}
+.lane:nth-child(2){background:#e5eaf6}
+.lane:nth-child(3){background:#e3eee6}
+.lane h2{font-size:.83rem;margin:1px 0 11px}
+.count{float:right;color:#655d70}
+.task{padding:12px;margin-top:7px}
+.tag{display:inline-block;font-size:.68rem;font-weight:650;border-radius:4px;padding:3px 7px;background:var(--soft);color:var(--accent)}
+.task h3,.person h3{font-size:.91rem;line-height:1.3;margin:7px 0}
+.person h3{margin-bottom:3px}
+.avatar{height:27px;width:27px;background:var(--soft);color:var(--accent);border-radius:50%;display:inline-grid;place-items:center;font-weight:700;font-size:.72rem}
+.tablewrap{overflow:auto}
+table{border-collapse:collapse;width:100%;font-size:.84rem;text-align:left;white-space:nowrap}
+td,th{padding:12px 8px;border-bottom:1px solid var(--line)}
+th{color:var(--muted);font-size:.72rem;font-weight:600}
+.status{border-radius:12px;font-size:.69rem;padding:3px 8px;background:#deeee3;color:#246241}
+.status.low{background:#fff0cd;color:#855c14}
+.status.out{background:#fee1dc;color:#943b32}
+.formbox{max-width:650px}
+.formrow{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+label{font-size:.8rem;font-weight:650;display:block}
+label input,label select,label textarea{display:block;width:100%;margin:6px 0 12px}
+textarea{resize:vertical;min-height:72px}
+button:disabled{opacity:.6;cursor:wait}
+.formnote{font-size:.77rem;color:var(--muted);margin:10px 0}
+.budgetrow{display:grid;grid-template-columns:110px 1fr 55px;gap:14px;align-items:center;margin:17px 0;font-size:.83rem}
+.track{background:var(--soft);height:10px;border-radius:9px;overflow:hidden}
+.track i{display:block;background:var(--accent);height:100%;border-radius:9px}
+.people{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.person{padding:13px}
+.person .avatar{width:33px;height:33px}
+.person:nth-child(3n+2) .avatar{background:#dbefdf;color:#29613c}
+.person:nth-child(3n+3) .avatar{background:#f6ded6;color:#8c4d37}
+.person small{display:block;margin:8px 0}
+.message{font-size:.82rem;color:var(--muted);padding:12px 0}
+.error{color:#942b2b;background:#fff0ed;padding:14px;border-radius:7px}
+#feedback:empty{display:none}
+:focus-visible{outline:3px solid #5986f1;outline-offset:2px}
+@media(max-width:560px){main{padding:18px 14px}
+.pagehead{align-items:flex-start;flex-wrap:wrap}
+.stats{gap:5px}
+.stat{padding:9px}
+.board,.people{grid-template-columns:1fr}
+.formrow{grid-template-columns:1fr;gap:0}
+.budgetrow{grid-template-columns:80px 1fr 38px}
+.box{padding:12px}
+.boxhead{flex-wrap:wrap}
+.pagehead input{width:100%}
+}
+
+&lt;/style&gt;&lt;/head&gt;
+&lt;body class=&quot;request-desk&quot;&gt;&lt;main&gt;&lt;header&gt;&lt;b aria-hidden=&quot;true&quot;&gt;✎&lt;/b&gt;&lt;span&gt;Service workspace&lt;/span&gt;&lt;span id=&quot;mode&quot;&gt;&lt;/span&gt;&lt;/header&gt;&lt;div id=&quot;app&quot;&gt;&lt;/div&gt;&lt;p id=&quot;feedback&quot; role=&quot;status&quot;&gt;&lt;/p&gt;&lt;/main&gt;
+&lt;script&gt;
+const SAMPLE = [];
+const app = document.getElementById(&apos;app&apos;);
+const feedback = document.getElementById(&apos;feedback&apos;);
+const connected = Boolean(window.google &amp;&amp; google.script &amp;&amp; google.script.run);
+const money = value =&gt; new Intl.NumberFormat(&apos;en-US&apos;,{style:&apos;currency&apos;,currency:&apos;USD&apos;,maximumFractionDigits:0}).format(value);
+const integer = value =&gt; new Intl.NumberFormat(&apos;en-US&apos;,{maximumFractionDigits:0}).format(value);
+const esc = value =&gt; String(value ?? &apos;&apos;).replace(/[&amp;&lt;&gt;&quot;&apos;]/g, ch =&gt; ({&apos;&amp;&apos;:&apos;&amp;amp;&apos;,&apos;&lt;&apos;:&apos;&amp;lt;&apos;,&apos;&gt;&apos;:&apos;&amp;gt;&apos;,&apos;&quot;&apos;:&apos;&amp;quot;&apos;,&quot;&apos;&quot;:&apos;&amp;#39;&apos;}[ch]));
+const sum = (rows, index) =&gt; rows.reduce((total, row) =&gt; total + Number(row[index]), 0);
+const stat = (label, value) =&gt; &apos;&lt;div class=&quot;stat&quot;&gt;&lt;span&gt;&apos;+esc(label)+&apos;&lt;/span&gt;&lt;strong&gt;&apos;+esc(value)+&apos;&lt;/strong&gt;&lt;/div&gt;&apos;;
+const options = items =&gt; items.map(item =&gt; &apos;&lt;option&gt;&apos;+esc(item)+&apos;&lt;/option&gt;&apos;).join(&apos;&apos;);
+const title = (heading, sub, control=&apos;&apos;) =&gt; &apos;&lt;div class=&quot;pagehead&quot;&gt;&lt;div&gt;&lt;h1&gt;&apos;+heading+&apos;&lt;/h1&gt;&lt;p class=&quot;sub&quot;&gt;&apos;+sub+&apos;&lt;/p&gt;&lt;/div&gt;&apos;+control+&apos;&lt;/div&gt;&apos;;
+const panel = html =&gt; &apos;&lt;section class=&quot;box&quot;&gt;&apos;+html+&apos;&lt;/section&gt;&apos;;
+const empty = &apos;&lt;p class=&quot;message&quot;&gt;No matching records.&lt;/p&gt;&apos;;
+function fail(error) {
+  feedback.className = &apos;error&apos;;
+  feedback.textContent = error.message || String(error);
+}
+function start() {
+  document.getElementById(&apos;mode&apos;).textContent = connected ? &apos;Google Sheets&apos; : &apos;Sample data&apos;;
+  if (connected) {
+    google.script.run.withSuccessHandler(render).withFailureHandler(fail).getTemplateData();
+  } else {
+    render(SAMPLE);
+  }
+}
+function render() {
+  app.innerHTML = title(&apos;Request desk&apos;,&apos;Team service intake&apos;)+&apos;&lt;form id=&quot;intake&quot; class=&quot;box formbox&quot;&gt;&lt;h2&gt;New request&lt;/h2&gt;&lt;p class=&quot;formnote&quot;&gt;Tell the team what you need.&lt;/p&gt;&lt;div class=&quot;formrow&quot;&gt;&lt;label&gt;Your name&lt;input name=&quot;requester&quot; required maxlength=&quot;80&quot; placeholder=&quot;Full name&quot;&gt;&lt;/label&gt;&lt;label&gt;Category&lt;select name=&quot;category&quot;&gt;&apos;+options([&apos;Access&apos;,&apos;Reporting&apos;,&apos;Operations&apos;,&apos;Other&apos;])+&apos;&lt;/select&gt;&lt;/label&gt;&lt;/div&gt;&lt;label&gt;Request summary&lt;textarea name=&quot;summary&quot; required minlength=&quot;5&quot; maxlength=&quot;500&quot; placeholder=&quot;Describe your request&quot;&gt;&lt;/textarea&gt;&lt;/label&gt;&lt;button&gt;Submit request&lt;/button&gt;&lt;p class=&quot;formnote&quot; id=&quot;receipt&quot; role=&quot;status&quot;&gt;&apos;+(connected?&apos;Submissions are saved to the linked sheet.&apos;:&apos;Preview submissions stay in this tab.&apos;)+&apos;&lt;/p&gt;&lt;/form&gt;&apos;;
+  const form = document.getElementById(&apos;intake&apos;);
+  let pending = null;
+  form.onsubmit = event =&gt; {
+    event.preventDefault();
+    const values = Object.fromEntries(new FormData(form));
+    values.requester = values.requester.trim(); values.summary = values.summary.trim();
+    const receipt = document.getElementById(&apos;receipt&apos;);
+    if (!values.requester || values.summary.length&lt;5) { receipt.textContent=&apos;Enter your name and a summary of at least five characters.&apos;; return; }
+    const fingerprint = JSON.stringify(values);
+    if (!pending || pending.fingerprint!==fingerprint) pending = {fingerprint,id:crypto.randomUUID()};
+    const data = {...values,id:pending.id};
+    form.querySelector(&apos;button&apos;).disabled = true;
+    const done = id =&gt; { form.reset(); pending=null; form.querySelector(&apos;button&apos;).disabled=false; receipt.textContent=(connected?&apos;Request saved&apos;:&apos;Preview received&apos;)+&apos; · &apos;+id.slice(0,8); };
+    if (connected) google.script.run.withSuccessHandler(done).withFailureHandler(error =&gt; {form.querySelector(&apos;button&apos;).disabled=false;receipt.textContent=error.message || String(error);}).submitRequest(data);
+    else done(data.id);
+  };
+}
+start();
+&lt;/script&gt;&lt;/body&gt;&lt;/html&gt;</file><file path="templates/request-desk/README.md"># Request Desk
+
+Collect team requests with a validated form that writes to a Google Sheet.
+
+## Install
+
+1. Open a Google Sheet and choose **Extensions → Apps Script**. Use a separate bound script project for each template.
+2. Replace the default Code.gs with the supplied Code.gs. Choose **Add a file → HTML**, name it **Index**, and paste the supplied Index.html. Save both files.
+3. Select **setupTemplate** in the editor, click **Run**, and authorize it. Setup creates the **Atlas Requests** worksheet and stores the spreadsheet ID in Script Properties. If that tab already contains data, setup validates the header row and preserves the records.
+4. Choose **Deploy → New deployment → Web app**. For a first test choose **Execute as me** and limit access to **Only myself**. Open the deployment URL. For team use, choose the audience appropriate to your Sheet data.
+5. Edit the worksheet and refresh the web app. To publish later code changes use **Deploy → Manage deployments → Edit → New version**.
+
+## Sheet columns
+
+Request ID | Submitted | Requester | Category | Summary
+
+The form appends one request per row. The browser preview only simulates submission. Deployed form users cannot browse submitted requests through the web app. Keep the backing Sheet limited to reviewers.
+
+## Local preview
+
+Open Index.html in a modern browser to try the sample data. A deployed Apps Script web app uses google.script.run to load the linked Sheet.
+
+[Google Apps Script web app documentation](https://developers.google.com/apps-script/guides/web)</file><file path="templates/revenue-pulse/Code.gs">const TITLE = &apos;Revenue Pulse&apos;;
+const TAB = &apos;Atlas Revenue&apos;;
+const HEADERS = [&quot;Month&quot;,&quot;Revenue&quot;,&quot;Target&quot;,&quot;Costs&quot;];
+const SAMPLE_ROWS = [
+  [
+    &quot;Jan&quot;,
+    38000,
+    40000,
+    29000
+  ],
+  [
+    &quot;Feb&quot;,
+    46000,
+    42000,
+    33500
+  ],
+  [
+    &quot;Mar&quot;,
+    42000,
+    44000,
+    31500
+  ],
+  [
+    &quot;Apr&quot;,
+    58000,
+    51000,
+    38400
+  ],
+  [
+    &quot;May&quot;,
+    55000,
+    53500,
+    39700
+  ],
+  [
+    &quot;Jun&quot;,
+    69400,
+    61000,
+    46200
+  ],
+  [
+    &quot;Jul&quot;,
+    63100,
+    63000,
+    45700
+  ],
+  [
+    &quot;Aug&quot;,
+    76700,
+    69700,
+    52600
+  ],
+  [
+    &quot;Sep&quot;,
+    70500,
+    72500,
+    52100
+  ],
+  [
+    &quot;Oct&quot;,
+    83900,
+    78500,
+    59900
+  ],
+  [
+    &quot;Nov&quot;,
+    80300,
+    80000,
+    58600
+  ],
+  [
+    &quot;Dec&quot;,
+    96200,
+    88000,
+    65000
+  ]
+];
+const NUMBER_COLUMNS = [1,2,3];
+
+function doGet() {
+  return HtmlService.createHtmlOutputFromFile(&apos;Index&apos;)
+    .setTitle(TITLE)
+    .addMetaTag(&apos;viewport&apos;, &apos;width=device-width, initial-scale=1&apos;);
+}
+
+// Run once from the editor of a Sheets-bound project.
+function setupTemplate() {
+  const book = SpreadsheetApp.getActiveSpreadsheet();
+  if (!book) throw new Error(&apos;Open Extensions &gt; Apps Script from the Google Sheet you want to use.&apos;);
+  const lock = LockService.getScriptLock();
+  lock.waitLock(10000);
+  try {
+    const sheet = book.getSheetByName(TAB) || book.insertSheet(TAB);
+    if (sheet.getLastRow() === 0) {
+      const initial = [HEADERS, ...SAMPLE_ROWS];
+      sheet.getRange(1, 1, initial.length, HEADERS.length).setValues(initial);
+      sheet.setFrozenRows(1);
+    }
+    checkHeaders_(sheet);
+    PropertiesService.getScriptProperties().setProperty(&apos;ATLAS_SHEET_ID&apos;, book.getId());
+    SpreadsheetApp.flush();
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function checkHeaders_(sheet) {
+  const actual = sheet.getRange(1, 1, 1, HEADERS.length).getDisplayValues()[0];
+  if (!HEADERS.every((header, i) =&gt; actual[i] === header)) {
+    throw new Error(&apos;Expected these headers in &apos; + TAB + &apos;: &apos; + HEADERS.join(&apos;, &apos;));
+  }
+}
+
+function linkedSheet_() {
+  const id = PropertiesService.getScriptProperties().getProperty(&apos;ATLAS_SHEET_ID&apos;);
+  if (!id) throw new Error(&apos;Run setupTemplate in the bound Apps Script editor first.&apos;);
+  const sheet = SpreadsheetApp.openById(id).getSheetByName(TAB);
+  if (!sheet) throw new Error(&apos;Missing worksheet: &apos; + TAB);
+  checkHeaders_(sheet);
+  return sheet;
+}
+
+function getTemplateData() {
+  const sheet = linkedSheet_();
+  if (sheet.getLastRow() &lt; 2) return [];
+  const range = sheet.getRange(2, 1, sheet.getLastRow() - 1, HEADERS.length);
+  const raw = range.getValues();
+  const display = range.getDisplayValues();
+  return raw.map((row, i) =&gt; {
+    if (row.every(cell =&gt; cell === &apos;&apos;)) return null;
+    return row.map((value, j) =&gt; {
+      if (!NUMBER_COLUMNS.includes(j)) return display[i][j];
+      if (typeof value !== &apos;number&apos; || !Number.isFinite(value) || value &lt; 0) {
+        throw new Error(&apos;Expected a nonnegative number in &quot;&apos; + HEADERS[j] + &apos;&quot; on row &apos; + (i + 2) + &apos;.&apos;);
+      }
+      return value;
+    });
+  }).filter(row =&gt; row !== null);
+}</file><file path="templates/revenue-pulse/Index.html">&lt;!doctype html&gt;
+&lt;html lang=&quot;en&quot;&gt;&lt;head&gt;&lt;meta charset=&quot;utf-8&quot;&gt;&lt;meta name=&quot;viewport&quot; content=&quot;width=device-width, initial-scale=1&quot;&gt;&lt;title&gt;Revenue Pulse&lt;/title&gt;&lt;style&gt;
+*{box-sizing:border-box}
+ :root{font-family:Inter,&quot;Segoe UI&quot;,Arial,sans-serif;color-scheme:light;--ink:#17222d;--paper:#fbfcfe;--panel:white;--line:#dce1e6;--muted:#5b6977;--accent:#2761bd;--soft:#e8f2ff;color:var(--ink);background:var(--paper)}
+body{margin:0;background:var(--paper);color:var(--ink)}
+body.revenue-pulse{--ink:#f3f5ed;--paper:#15241e;--panel:#203129;--line:#3a4b41;--muted:#b4c3b7;--accent:#d1f57d;--soft:#344637;color-scheme:dark}
+body.project-board{--paper:#f4f1fc;--ink:#322848;--accent:#7857be;--soft:#e9e0f8;--line:#ddd7e9;--muted:#645c72}
+body.inventory-monitor{--paper:#f4f8f3;--ink:#193b33;--accent:#007d65;--soft:#deeee3;--line:#d3e0d7}
+body.request-desk{--paper:#fff2e9;--ink:#4c2e25;--accent:#a53e28;--soft:#f8ddcc;--line:#ebd6c8}
+body.budget-runway{--paper:#fff9e9;--ink:#3a301d;--accent:#a45513;--soft:#f9e8bd;--line:#e8dbc3}
+body.team-directory{--paper:#edf3fc;--ink:#24374c;--accent:#355fbb;--soft:#dae7fb;--line:#d3e0f0}
+
+main{max-width:980px;margin:auto;padding:26px 30px 37px}
+header{display:flex;align-items:center;gap:9px;padding-bottom:18px;border-bottom:1px solid var(--line);font-size:.78rem;font-weight:650;color:var(--muted)}
+header b{display:grid;place-content:center;width:23px;height:23px;border-radius:6px;color:var(--paper);background:var(--accent);font-size:.86rem}
+header span:last-child{margin-left:auto;font-size:.72rem}
+.pagehead{display:flex;gap:12px;justify-content:space-between;align-items:center;margin:22px 0 18px}
+h1,h2,h3,p{margin:0}
+h1{font-size:clamp(1.55rem,3.8vw,2.15rem);letter-spacing:-.055em;line-height:1.07}
+h2{font-size:1rem;letter-spacing:-.025em}
+.sub{color:var(--muted);font-size:.82rem;margin-top:6px}
+.stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-bottom:14px}
+.stat,.box,.person,.task{background:var(--panel);border:1px solid var(--line);border-radius:10px}
+.stat{padding:14px 16px}
+.stat span,small,.meta{font-size:.74rem;color:var(--muted)}
+.stat strong{font-size:clamp(1.4rem,3.5vw,2rem);letter-spacing:-.055em;font-weight:620;display:block;margin-top:6px;font-variant-numeric:tabular-nums}
+.box{padding:17px}
+.boxhead{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.chart{width:100%;height:auto;display:block;margin-top:10px}
+.chart text{font:11px Arial;fill:var(--muted)}
+.legend{font-size:.73rem;color:var(--muted);display:flex;align-items:center;gap:5px}
+.legend i{width:13px;height:3px;background:var(--accent);display:inline-block}
+.legend i.dash{margin-left:7px;background:repeating-linear-gradient(to right,var(--muted) 0 3px,transparent 3px 5px)}
+
+button,input,select,textarea{font:inherit;color:var(--ink)}
+select,input,textarea{background:var(--panel);border:1px solid var(--line);border-radius:7px;padding:9px 10px;font-size:.83rem;min-width:0;max-width:100%}
+button{cursor:pointer;background:var(--accent);color:white;border:0;border-radius:7px;padding:10px 15px;font-weight:650}
+.board{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:11px}
+.lane{background:#ebe6f4;padding:10px;border-radius:10px}
+.lane:nth-child(2){background:#e5eaf6}
+.lane:nth-child(3){background:#e3eee6}
+.lane h2{font-size:.83rem;margin:1px 0 11px}
+.count{float:right;color:#655d70}
+.task{padding:12px;margin-top:7px}
+.tag{display:inline-block;font-size:.68rem;font-weight:650;border-radius:4px;padding:3px 7px;background:var(--soft);color:var(--accent)}
+.task h3,.person h3{font-size:.91rem;line-height:1.3;margin:7px 0}
+.person h3{margin-bottom:3px}
+.avatar{height:27px;width:27px;background:var(--soft);color:var(--accent);border-radius:50%;display:inline-grid;place-items:center;font-weight:700;font-size:.72rem}
+.tablewrap{overflow:auto}
+table{border-collapse:collapse;width:100%;font-size:.84rem;text-align:left;white-space:nowrap}
+td,th{padding:12px 8px;border-bottom:1px solid var(--line)}
+th{color:var(--muted);font-size:.72rem;font-weight:600}
+.status{border-radius:12px;font-size:.69rem;padding:3px 8px;background:#deeee3;color:#246241}
+.status.low{background:#fff0cd;color:#855c14}
+.status.out{background:#fee1dc;color:#943b32}
+.formbox{max-width:650px}
+.formrow{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+label{font-size:.8rem;font-weight:650;display:block}
+label input,label select,label textarea{display:block;width:100%;margin:6px 0 12px}
+textarea{resize:vertical;min-height:72px}
+button:disabled{opacity:.6;cursor:wait}
+.formnote{font-size:.77rem;color:var(--muted);margin:10px 0}
+.budgetrow{display:grid;grid-template-columns:110px 1fr 55px;gap:14px;align-items:center;margin:17px 0;font-size:.83rem}
+.track{background:var(--soft);height:10px;border-radius:9px;overflow:hidden}
+.track i{display:block;background:var(--accent);height:100%;border-radius:9px}
+.people{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.person{padding:13px}
+.person .avatar{width:33px;height:33px}
+.person:nth-child(3n+2) .avatar{background:#dbefdf;color:#29613c}
+.person:nth-child(3n+3) .avatar{background:#f6ded6;color:#8c4d37}
+.person small{display:block;margin:8px 0}
+.message{font-size:.82rem;color:var(--muted);padding:12px 0}
+.error{color:#942b2b;background:#fff0ed;padding:14px;border-radius:7px}
+#feedback:empty{display:none}
+:focus-visible{outline:3px solid #5986f1;outline-offset:2px}
+@media(max-width:560px){main{padding:18px 14px}
+.pagehead{align-items:flex-start;flex-wrap:wrap}
+.stats{gap:5px}
+.stat{padding:9px}
+.board,.people{grid-template-columns:1fr}
+.formrow{grid-template-columns:1fr;gap:0}
+.budgetrow{grid-template-columns:80px 1fr 38px}
+.box{padding:12px}
+.boxhead{flex-wrap:wrap}
+.pagehead input{width:100%}
+}
+
+&lt;/style&gt;&lt;/head&gt;
+&lt;body class=&quot;revenue-pulse&quot;&gt;&lt;main&gt;&lt;header&gt;&lt;b aria-hidden=&quot;true&quot;&gt;▥&lt;/b&gt;&lt;span&gt;Finance workspace&lt;/span&gt;&lt;span id=&quot;mode&quot;&gt;&lt;/span&gt;&lt;/header&gt;&lt;div id=&quot;app&quot;&gt;&lt;/div&gt;&lt;p id=&quot;feedback&quot; role=&quot;status&quot;&gt;&lt;/p&gt;&lt;/main&gt;
+&lt;script&gt;
+const SAMPLE = [
+  [
+    &quot;Jan&quot;,
+    38000,
+    40000,
+    29000
+  ],
+  [
+    &quot;Feb&quot;,
+    46000,
+    42000,
+    33500
+  ],
+  [
+    &quot;Mar&quot;,
+    42000,
+    44000,
+    31500
+  ],
+  [
+    &quot;Apr&quot;,
+    58000,
+    51000,
+    38400
+  ],
+  [
+    &quot;May&quot;,
+    55000,
+    53500,
+    39700
+  ],
+  [
+    &quot;Jun&quot;,
+    69400,
+    61000,
+    46200
+  ],
+  [
+    &quot;Jul&quot;,
+    63100,
+    63000,
+    45700
+  ],
+  [
+    &quot;Aug&quot;,
+    76700,
+    69700,
+    52600
+  ],
+  [
+    &quot;Sep&quot;,
+    70500,
+    72500,
+    52100
+  ],
+  [
+    &quot;Oct&quot;,
+    83900,
+    78500,
+    59900
+  ],
+  [
+    &quot;Nov&quot;,
+    80300,
+    80000,
+    58600
+  ],
+  [
+    &quot;Dec&quot;,
+    96200,
+    88000,
+    65000
+  ]
+];
+const app = document.getElementById(&apos;app&apos;);
+const feedback = document.getElementById(&apos;feedback&apos;);
+const connected = Boolean(window.google &amp;&amp; google.script &amp;&amp; google.script.run);
+const money = value =&gt; new Intl.NumberFormat(&apos;en-US&apos;,{style:&apos;currency&apos;,currency:&apos;USD&apos;,maximumFractionDigits:0}).format(value);
+const integer = value =&gt; new Intl.NumberFormat(&apos;en-US&apos;,{maximumFractionDigits:0}).format(value);
+const esc = value =&gt; String(value ?? &apos;&apos;).replace(/[&amp;&lt;&gt;&quot;&apos;]/g, ch =&gt; ({&apos;&amp;&apos;:&apos;&amp;amp;&apos;,&apos;&lt;&apos;:&apos;&amp;lt;&apos;,&apos;&gt;&apos;:&apos;&amp;gt;&apos;,&apos;&quot;&apos;:&apos;&amp;quot;&apos;,&quot;&apos;&quot;:&apos;&amp;#39;&apos;}[ch]));
+const sum = (rows, index) =&gt; rows.reduce((total, row) =&gt; total + Number(row[index]), 0);
+const stat = (label, value) =&gt; &apos;&lt;div class=&quot;stat&quot;&gt;&lt;span&gt;&apos;+esc(label)+&apos;&lt;/span&gt;&lt;strong&gt;&apos;+esc(value)+&apos;&lt;/strong&gt;&lt;/div&gt;&apos;;
+const options = items =&gt; items.map(item =&gt; &apos;&lt;option&gt;&apos;+esc(item)+&apos;&lt;/option&gt;&apos;).join(&apos;&apos;);
+const title = (heading, sub, control=&apos;&apos;) =&gt; &apos;&lt;div class=&quot;pagehead&quot;&gt;&lt;div&gt;&lt;h1&gt;&apos;+heading+&apos;&lt;/h1&gt;&lt;p class=&quot;sub&quot;&gt;&apos;+sub+&apos;&lt;/p&gt;&lt;/div&gt;&apos;+control+&apos;&lt;/div&gt;&apos;;
+const panel = html =&gt; &apos;&lt;section class=&quot;box&quot;&gt;&apos;+html+&apos;&lt;/section&gt;&apos;;
+const empty = &apos;&lt;p class=&quot;message&quot;&gt;No matching records.&lt;/p&gt;&apos;;
+function fail(error) {
+  feedback.className = &apos;error&apos;;
+  feedback.textContent = error.message || String(error);
+}
+function start() {
+  document.getElementById(&apos;mode&apos;).textContent = connected ? &apos;Google Sheets&apos; : &apos;Sample data&apos;;
+  if (connected) {
+    google.script.run.withSuccessHandler(render).withFailureHandler(fail).getTemplateData();
+  } else {
+    render(SAMPLE);
+  }
+}
+function render(rows) {
+  app.innerHTML = title(&apos;Revenue overview&apos;,&apos;Monthly sales performance&apos;,&apos;&lt;select id=&quot;period&quot; aria-label=&quot;Reporting period&quot;&gt;&lt;option&gt;Full period&lt;/option&gt;&lt;option&gt;Last 6 months&lt;/option&gt;&lt;option&gt;Last 3 months&lt;/option&gt;&lt;/select&gt;&apos;)+&apos;&lt;div id=&quot;report&quot;&gt;&lt;/div&gt;&apos;;
+  function update() {
+    const period = document.getElementById(&apos;period&apos;).selectedIndex;
+    const selected = period ? rows.slice(period === 1 ? -6 : -3) : rows;
+    const revenue = sum(selected,1), target = sum(selected,2), costs = sum(selected,3);
+    const metrics = stat(&apos;Total revenue&apos;,money(revenue))+stat(&apos;Operating margin&apos;,revenue ? ((revenue-costs)/revenue*100).toFixed(1)+&apos;%&apos; : &apos;—&apos;)+stat(&apos;Target attainment&apos;,target ? Math.round(revenue/target*100)+&apos;%&apos; : &apos;—&apos;);
+    document.getElementById(&apos;report&apos;).innerHTML = &apos;&lt;div class=&quot;stats&quot;&gt;&apos;+metrics+&apos;&lt;/div&gt;&apos;+panel(&apos;&lt;div class=&quot;boxhead&quot;&gt;&lt;h2&gt;Revenue trend&lt;/h2&gt;&lt;div class=&quot;legend&quot;&gt;&lt;i&gt;&lt;/i&gt;Actual &lt;i class=&quot;dash&quot;&gt;&lt;/i&gt;Target&lt;/div&gt;&lt;/div&gt;&apos;+chart(selected));
+  }
+  document.getElementById(&apos;period&apos;).onchange = update;
+  update();
+}
+function chart(rows) {
+  if (!rows.length) return empty;
+  const top = Math.max(1,...rows.flatMap(row =&gt; [row[1],row[2]]));
+  const max = Math.ceil(top/Math.pow(10,Math.floor(Math.log10(top))))*Math.pow(10,Math.floor(Math.log10(top)));
+  const x = i =&gt; rows.length === 1 ? 346 : 52+i*590/(rows.length-1);
+  const y = n =&gt; 153-Number(n)/max*130;
+  const points = index =&gt; rows.map((row,i) =&gt; x(i)+&apos;,&apos;+y(row[index])).join(&apos; &apos;);
+  const grid = [0,.25,.5,.75,1].map(v =&gt; &apos;&lt;line x1=&quot;52&quot; x2=&quot;642&quot; y1=&quot;&apos;+y(v*max)+&apos;&quot; y2=&quot;&apos;+y(v*max)+&apos;&quot; stroke=&quot;var(--line)&quot;/&gt;&lt;text x=&quot;2&quot; y=&quot;&apos;+(y(v*max)+4)+&apos;&quot;&gt;&apos;+esc(Intl.NumberFormat(&apos;en-US&apos;,{notation:&apos;compact&apos;,maximumFractionDigits:1}).format(v*max))+&apos;&lt;/text&gt;&apos;).join(&apos;&apos;);
+  const labels = rows.map((r,i) =&gt; i % Math.ceil(rows.length/12) === 0 ? &apos;&lt;text x=&quot;&apos;+x(i)+&apos;&quot; y=&quot;174&quot; text-anchor=&quot;middle&quot;&gt;&apos;+esc(r[0])+&apos;&lt;/text&gt;&apos; : &apos;&apos;).join(&apos;&apos;);
+  const dots = rows.map((r,i) =&gt; &apos;&lt;circle cx=&quot;&apos;+x(i)+&apos;&quot; cy=&quot;&apos;+y(r[1])+&apos;&quot; r=&quot;3&quot; fill=&quot;var(--accent)&quot;&gt;&lt;title&gt;&apos;+esc(r[0]+&apos; · &apos;+money(r[1]))+&apos;&lt;/title&gt;&lt;/circle&gt;&apos;).join(&apos;&apos;);
+  return &apos;&lt;svg class=&quot;chart&quot; viewBox=&quot;0 0 660 184&quot; role=&quot;img&quot; aria-label=&quot;Actual and target revenue by month&quot;&gt;&lt;defs&gt;&lt;linearGradient id=&quot;fill&quot; x1=&quot;0&quot; x2=&quot;0&quot; y1=&quot;0&quot; y2=&quot;1&quot;&gt;&lt;stop stop-color=&quot;#b8ec68&quot; stop-opacity=&quot;.34&quot;/&gt;&lt;stop offset=&quot;1&quot; stop-color=&quot;#b8ec68&quot; stop-opacity=&quot;.01&quot;/&gt;&lt;/linearGradient&gt;&lt;/defs&gt;&apos;+grid+&apos;&lt;polygon points=&quot;&apos;+x(0)+&apos;,153 &apos;+points(1)+&apos; &apos;+x(rows.length-1)+&apos;,153&quot; fill=&quot;url(#fill)&quot;/&gt;&lt;polyline points=&quot;&apos;+points(2)+&apos;&quot; fill=&quot;none&quot; stroke=&quot;var(--muted)&quot; stroke-dasharray=&quot;5 5&quot; stroke-width=&quot;1.8&quot;/&gt;&lt;polyline points=&quot;&apos;+points(1)+&apos;&quot; fill=&quot;none&quot; stroke=&quot;var(--accent)&quot; stroke-linejoin=&quot;round&quot; stroke-width=&quot;3&quot;/&gt;&apos;+dots+labels+&apos;&lt;/svg&gt;&apos;;
+}
+start();
+&lt;/script&gt;&lt;/body&gt;&lt;/html&gt;</file><file path="templates/revenue-pulse/README.md"># Revenue Pulse
+
+Track monthly revenue, operating margin, and performance against target.
+
+## Install
+
+1. Open a Google Sheet and choose **Extensions → Apps Script**. Use a separate bound script project for each template.
+2. Replace the default Code.gs with the supplied Code.gs. Choose **Add a file → HTML**, name it **Index**, and paste the supplied Index.html. Save both files.
+3. Select **setupTemplate** in the editor, click **Run**, and authorize it. Setup creates the **Atlas Revenue** worksheet and stores the spreadsheet ID in Script Properties. If that tab already contains data, setup validates the header row and preserves the records.
+4. Choose **Deploy → New deployment → Web app**. For a first test choose **Execute as me** and limit access to **Only myself**. Open the deployment URL. For team use, choose the audience appropriate to your Sheet data.
+5. Edit the worksheet and refresh the web app. To publish later code changes use **Deploy → Manage deployments → Edit → New version**.
+
+## Sheet columns
+
+Month | Revenue | Target | Costs
+
+Keep months in chronological order. Revenue, target, and costs must be nonnegative numbers in USD. The period selector uses the final rows in sheet order. Operating margin equals (revenue minus costs) divided by revenue.
+
+## Local preview
+
+Open Index.html in a modern browser to try the sample data. A deployed Apps Script web app uses google.script.run to load the linked Sheet.
+
+[Google Apps Script web app documentation](https://developers.google.com/apps-script/guides/web)</file><file path="templates/team-directory/Code.gs">const TITLE = &apos;Team Directory&apos;;
+const TAB = &apos;Atlas People&apos;;
+const HEADERS = [&quot;Name&quot;,&quot;Role&quot;,&quot;Team&quot;,&quot;Location&quot;];
+const SAMPLE_ROWS = [
+  [
+    &quot;Maya Chen&quot;,
+    &quot;Design lead&quot;,
+    &quot;Design&quot;,
+    &quot;New York&quot;
+  ],
+  [
+    &quot;Ari Patel&quot;,
+    &quot;Software engineer&quot;,
+    &quot;Engineering&quot;,
+    &quot;Austin&quot;
+  ],
+  [
+    &quot;Luca Romano&quot;,
+    &quot;Product manager&quot;,
+    &quot;Product&quot;,
+    &quot;London&quot;
+  ],
+  [
+    &quot;Noor Ahmed&quot;,
+    &quot;Research lead&quot;,
+    &quot;Design&quot;,
+    &quot;Toronto&quot;
+  ],
+  [
+    &quot;Sofia Kim&quot;,
+    &quot;Data analyst&quot;,
+    &quot;Analytics&quot;,
+    &quot;Chicago&quot;
+  ],
+  [
+    &quot;Theo Evans&quot;,
+    &quot;Developer&quot;,
+    &quot;Engineering&quot;,
+    &quot;Denver&quot;
+  ]
+];
+const NUMBER_COLUMNS = [];
+
+function doGet() {
+  return HtmlService.createHtmlOutputFromFile(&apos;Index&apos;)
+    .setTitle(TITLE)
+    .addMetaTag(&apos;viewport&apos;, &apos;width=device-width, initial-scale=1&apos;);
+}
+
+// Run once from the editor of a Sheets-bound project.
+function setupTemplate() {
+  const book = SpreadsheetApp.getActiveSpreadsheet();
+  if (!book) throw new Error(&apos;Open Extensions &gt; Apps Script from the Google Sheet you want to use.&apos;);
+  const lock = LockService.getScriptLock();
+  lock.waitLock(10000);
+  try {
+    const sheet = book.getSheetByName(TAB) || book.insertSheet(TAB);
+    if (sheet.getLastRow() === 0) {
+      const initial = [HEADERS, ...SAMPLE_ROWS];
+      sheet.getRange(1, 1, initial.length, HEADERS.length).setValues(initial);
+      sheet.setFrozenRows(1);
+    }
+    checkHeaders_(sheet);
+    PropertiesService.getScriptProperties().setProperty(&apos;ATLAS_SHEET_ID&apos;, book.getId());
+    SpreadsheetApp.flush();
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function checkHeaders_(sheet) {
+  const actual = sheet.getRange(1, 1, 1, HEADERS.length).getDisplayValues()[0];
+  if (!HEADERS.every((header, i) =&gt; actual[i] === header)) {
+    throw new Error(&apos;Expected these headers in &apos; + TAB + &apos;: &apos; + HEADERS.join(&apos;, &apos;));
+  }
+}
+
+function linkedSheet_() {
+  const id = PropertiesService.getScriptProperties().getProperty(&apos;ATLAS_SHEET_ID&apos;);
+  if (!id) throw new Error(&apos;Run setupTemplate in the bound Apps Script editor first.&apos;);
+  const sheet = SpreadsheetApp.openById(id).getSheetByName(TAB);
+  if (!sheet) throw new Error(&apos;Missing worksheet: &apos; + TAB);
+  checkHeaders_(sheet);
+  return sheet;
+}
+
+function getTemplateData() {
+  const sheet = linkedSheet_();
+  if (sheet.getLastRow() &lt; 2) return [];
+  const range = sheet.getRange(2, 1, sheet.getLastRow() - 1, HEADERS.length);
+  const raw = range.getValues();
+  const display = range.getDisplayValues();
+  return raw.map((row, i) =&gt; {
+    if (row.every(cell =&gt; cell === &apos;&apos;)) return null;
+    return row.map((value, j) =&gt; {
+      if (!NUMBER_COLUMNS.includes(j)) return display[i][j];
+      if (typeof value !== &apos;number&apos; || !Number.isFinite(value) || value &lt; 0) {
+        throw new Error(&apos;Expected a nonnegative number in &quot;&apos; + HEADERS[j] + &apos;&quot; on row &apos; + (i + 2) + &apos;.&apos;);
+      }
+      return value;
+    });
+  }).filter(row =&gt; row !== null);
+}</file><file path="templates/team-directory/Index.html">&lt;!doctype html&gt;
+&lt;html lang=&quot;en&quot;&gt;&lt;head&gt;&lt;meta charset=&quot;utf-8&quot;&gt;&lt;meta name=&quot;viewport&quot; content=&quot;width=device-width, initial-scale=1&quot;&gt;&lt;title&gt;Team Directory&lt;/title&gt;&lt;style&gt;
+*{box-sizing:border-box}
+ :root{font-family:Inter,&quot;Segoe UI&quot;,Arial,sans-serif;color-scheme:light;--ink:#17222d;--paper:#fbfcfe;--panel:white;--line:#dce1e6;--muted:#5b6977;--accent:#2761bd;--soft:#e8f2ff;color:var(--ink);background:var(--paper)}
+body{margin:0;background:var(--paper);color:var(--ink)}
+body.revenue-pulse{--ink:#f3f5ed;--paper:#15241e;--panel:#203129;--line:#3a4b41;--muted:#b4c3b7;--accent:#d1f57d;--soft:#344637;color-scheme:dark}
+body.project-board{--paper:#f4f1fc;--ink:#322848;--accent:#7857be;--soft:#e9e0f8;--line:#ddd7e9;--muted:#645c72}
+body.inventory-monitor{--paper:#f4f8f3;--ink:#193b33;--accent:#007d65;--soft:#deeee3;--line:#d3e0d7}
+body.request-desk{--paper:#fff2e9;--ink:#4c2e25;--accent:#a53e28;--soft:#f8ddcc;--line:#ebd6c8}
+body.budget-runway{--paper:#fff9e9;--ink:#3a301d;--accent:#a45513;--soft:#f9e8bd;--line:#e8dbc3}
+body.team-directory{--paper:#edf3fc;--ink:#24374c;--accent:#355fbb;--soft:#dae7fb;--line:#d3e0f0}
+
+main{max-width:980px;margin:auto;padding:26px 30px 37px}
+header{display:flex;align-items:center;gap:9px;padding-bottom:18px;border-bottom:1px solid var(--line);font-size:.78rem;font-weight:650;color:var(--muted)}
+header b{display:grid;place-content:center;width:23px;height:23px;border-radius:6px;color:var(--paper);background:var(--accent);font-size:.86rem}
+header span:last-child{margin-left:auto;font-size:.72rem}
+.pagehead{display:flex;gap:12px;justify-content:space-between;align-items:center;margin:22px 0 18px}
+h1,h2,h3,p{margin:0}
+h1{font-size:clamp(1.55rem,3.8vw,2.15rem);letter-spacing:-.055em;line-height:1.07}
+h2{font-size:1rem;letter-spacing:-.025em}
+.sub{color:var(--muted);font-size:.82rem;margin-top:6px}
+.stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-bottom:14px}
+.stat,.box,.person,.task{background:var(--panel);border:1px solid var(--line);border-radius:10px}
+.stat{padding:14px 16px}
+.stat span,small,.meta{font-size:.74rem;color:var(--muted)}
+.stat strong{font-size:clamp(1.4rem,3.5vw,2rem);letter-spacing:-.055em;font-weight:620;display:block;margin-top:6px;font-variant-numeric:tabular-nums}
+.box{padding:17px}
+.boxhead{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.chart{width:100%;height:auto;display:block;margin-top:10px}
+.chart text{font:11px Arial;fill:var(--muted)}
+.legend{font-size:.73rem;color:var(--muted);display:flex;align-items:center;gap:5px}
+.legend i{width:13px;height:3px;background:var(--accent);display:inline-block}
+.legend i.dash{margin-left:7px;background:repeating-linear-gradient(to right,var(--muted) 0 3px,transparent 3px 5px)}
+
+button,input,select,textarea{font:inherit;color:var(--ink)}
+select,input,textarea{background:var(--panel);border:1px solid var(--line);border-radius:7px;padding:9px 10px;font-size:.83rem;min-width:0;max-width:100%}
+button{cursor:pointer;background:var(--accent);color:white;border:0;border-radius:7px;padding:10px 15px;font-weight:650}
+.board{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:11px}
+.lane{background:#ebe6f4;padding:10px;border-radius:10px}
+.lane:nth-child(2){background:#e5eaf6}
+.lane:nth-child(3){background:#e3eee6}
+.lane h2{font-size:.83rem;margin:1px 0 11px}
+.count{float:right;color:#655d70}
+.task{padding:12px;margin-top:7px}
+.tag{display:inline-block;font-size:.68rem;font-weight:650;border-radius:4px;padding:3px 7px;background:var(--soft);color:var(--accent)}
+.task h3,.person h3{font-size:.91rem;line-height:1.3;margin:7px 0}
+.person h3{margin-bottom:3px}
+.avatar{height:27px;width:27px;background:var(--soft);color:var(--accent);border-radius:50%;display:inline-grid;place-items:center;font-weight:700;font-size:.72rem}
+.tablewrap{overflow:auto}
+table{border-collapse:collapse;width:100%;font-size:.84rem;text-align:left;white-space:nowrap}
+td,th{padding:12px 8px;border-bottom:1px solid var(--line)}
+th{color:var(--muted);font-size:.72rem;font-weight:600}
+.status{border-radius:12px;font-size:.69rem;padding:3px 8px;background:#deeee3;color:#246241}
+.status.low{background:#fff0cd;color:#855c14}
+.status.out{background:#fee1dc;color:#943b32}
+.formbox{max-width:650px}
+.formrow{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+label{font-size:.8rem;font-weight:650;display:block}
+label input,label select,label textarea{display:block;width:100%;margin:6px 0 12px}
+textarea{resize:vertical;min-height:72px}
+button:disabled{opacity:.6;cursor:wait}
+.formnote{font-size:.77rem;color:var(--muted);margin:10px 0}
+.budgetrow{display:grid;grid-template-columns:110px 1fr 55px;gap:14px;align-items:center;margin:17px 0;font-size:.83rem}
+.track{background:var(--soft);height:10px;border-radius:9px;overflow:hidden}
+.track i{display:block;background:var(--accent);height:100%;border-radius:9px}
+.people{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.person{padding:13px}
+.person .avatar{width:33px;height:33px}
+.person:nth-child(3n+2) .avatar{background:#dbefdf;color:#29613c}
+.person:nth-child(3n+3) .avatar{background:#f6ded6;color:#8c4d37}
+.person small{display:block;margin:8px 0}
+.message{font-size:.82rem;color:var(--muted);padding:12px 0}
+.error{color:#942b2b;background:#fff0ed;padding:14px;border-radius:7px}
+#feedback:empty{display:none}
+:focus-visible{outline:3px solid #5986f1;outline-offset:2px}
+@media(max-width:560px){main{padding:18px 14px}
+.pagehead{align-items:flex-start;flex-wrap:wrap}
+.stats{gap:5px}
+.stat{padding:9px}
+.board,.people{grid-template-columns:1fr}
+.formrow{grid-template-columns:1fr;gap:0}
+.budgetrow{grid-template-columns:80px 1fr 38px}
+.box{padding:12px}
+.boxhead{flex-wrap:wrap}
+.pagehead input{width:100%}
+}
+
+&lt;/style&gt;&lt;/head&gt;
+&lt;body class=&quot;team-directory&quot;&gt;&lt;main&gt;&lt;header&gt;&lt;b aria-hidden=&quot;true&quot;&gt;◫&lt;/b&gt;&lt;span&gt;People workspace&lt;/span&gt;&lt;span id=&quot;mode&quot;&gt;&lt;/span&gt;&lt;/header&gt;&lt;div id=&quot;app&quot;&gt;&lt;/div&gt;&lt;p id=&quot;feedback&quot; role=&quot;status&quot;&gt;&lt;/p&gt;&lt;/main&gt;
+&lt;script&gt;
+const SAMPLE = [
+  [
+    &quot;Maya Chen&quot;,
+    &quot;Design lead&quot;,
+    &quot;Design&quot;,
+    &quot;New York&quot;
+  ],
+  [
+    &quot;Ari Patel&quot;,
+    &quot;Software engineer&quot;,
+    &quot;Engineering&quot;,
+    &quot;Austin&quot;
+  ],
+  [
+    &quot;Luca Romano&quot;,
+    &quot;Product manager&quot;,
+    &quot;Product&quot;,
+    &quot;London&quot;
+  ],
+  [
+    &quot;Noor Ahmed&quot;,
+    &quot;Research lead&quot;,
+    &quot;Design&quot;,
+    &quot;Toronto&quot;
+  ],
+  [
+    &quot;Sofia Kim&quot;,
+    &quot;Data analyst&quot;,
+    &quot;Analytics&quot;,
+    &quot;Chicago&quot;
+  ],
+  [
+    &quot;Theo Evans&quot;,
+    &quot;Developer&quot;,
+    &quot;Engineering&quot;,
+    &quot;Denver&quot;
+  ]
+];
+const app = document.getElementById(&apos;app&apos;);
+const feedback = document.getElementById(&apos;feedback&apos;);
+const connected = Boolean(window.google &amp;&amp; google.script &amp;&amp; google.script.run);
+const money = value =&gt; new Intl.NumberFormat(&apos;en-US&apos;,{style:&apos;currency&apos;,currency:&apos;USD&apos;,maximumFractionDigits:0}).format(value);
+const integer = value =&gt; new Intl.NumberFormat(&apos;en-US&apos;,{maximumFractionDigits:0}).format(value);
+const esc = value =&gt; String(value ?? &apos;&apos;).replace(/[&amp;&lt;&gt;&quot;&apos;]/g, ch =&gt; ({&apos;&amp;&apos;:&apos;&amp;amp;&apos;,&apos;&lt;&apos;:&apos;&amp;lt;&apos;,&apos;&gt;&apos;:&apos;&amp;gt;&apos;,&apos;&quot;&apos;:&apos;&amp;quot;&apos;,&quot;&apos;&quot;:&apos;&amp;#39;&apos;}[ch]));
+const sum = (rows, index) =&gt; rows.reduce((total, row) =&gt; total + Number(row[index]), 0);
+const stat = (label, value) =&gt; &apos;&lt;div class=&quot;stat&quot;&gt;&lt;span&gt;&apos;+esc(label)+&apos;&lt;/span&gt;&lt;strong&gt;&apos;+esc(value)+&apos;&lt;/strong&gt;&lt;/div&gt;&apos;;
+const options = items =&gt; items.map(item =&gt; &apos;&lt;option&gt;&apos;+esc(item)+&apos;&lt;/option&gt;&apos;).join(&apos;&apos;);
+const title = (heading, sub, control=&apos;&apos;) =&gt; &apos;&lt;div class=&quot;pagehead&quot;&gt;&lt;div&gt;&lt;h1&gt;&apos;+heading+&apos;&lt;/h1&gt;&lt;p class=&quot;sub&quot;&gt;&apos;+sub+&apos;&lt;/p&gt;&lt;/div&gt;&apos;+control+&apos;&lt;/div&gt;&apos;;
+const panel = html =&gt; &apos;&lt;section class=&quot;box&quot;&gt;&apos;+html+&apos;&lt;/section&gt;&apos;;
+const empty = &apos;&lt;p class=&quot;message&quot;&gt;No matching records.&lt;/p&gt;&apos;;
+function fail(error) {
+  feedback.className = &apos;error&apos;;
+  feedback.textContent = error.message || String(error);
+}
+function start() {
+  document.getElementById(&apos;mode&apos;).textContent = connected ? &apos;Google Sheets&apos; : &apos;Sample data&apos;;
+  if (connected) {
+    google.script.run.withSuccessHandler(render).withFailureHandler(fail).getTemplateData();
+  } else {
+    render(SAMPLE);
+  }
+}
+function render(rows) {
+  app.innerHTML=title(&apos;Team directory&apos;,&apos;People and teams&apos;,&apos;&lt;input type=&quot;search&quot; id=&quot;search&quot; aria-label=&quot;Search people&quot; placeholder=&quot;Search people or teams&quot;&gt;&apos;)+&apos;&lt;div class=&quot;people&quot; id=&quot;people&quot;&gt;&lt;/div&gt;&apos;;
+  function update() {
+    const query=document.getElementById(&apos;search&apos;).value.trim().toLowerCase();
+    document.getElementById(&apos;people&apos;).innerHTML=rows.filter(r=&gt;r.join(&apos; &apos;).toLowerCase().includes(query)).map(r=&gt;{
+      const initials=r[0].trim().split(/\s+/).map(part=&gt;part[0]).slice(0,2).join(&apos;&apos;);
+      return &apos;&lt;article class=&quot;person&quot;&gt;&lt;span class=&quot;avatar&quot;&gt;&apos;+esc(initials)+&apos;&lt;/span&gt;&lt;h3&gt;&apos;+esc(r[0])+&apos;&lt;/h3&gt;&lt;div class=&quot;meta&quot;&gt;&apos;+esc(r[1])+&apos;&lt;/div&gt;&lt;small&gt;&apos;+esc(r[3])+&apos;&lt;/small&gt;&lt;span class=&quot;tag&quot;&gt;&apos;+esc(r[2])+&apos;&lt;/span&gt;&lt;/article&gt;&apos;;
+    }).join(&apos;&apos;)||empty;
+  }
+  document.getElementById(&apos;search&apos;).oninput=update;update();
+}
+start();
+&lt;/script&gt;&lt;/body&gt;&lt;/html&gt;</file><file path="templates/team-directory/README.md"># Team Directory
+
+Browse people by name, role, or team in a searchable staff directory.
+
+## Install
+
+1. Open a Google Sheet and choose **Extensions → Apps Script**. Use a separate bound script project for each template.
+2. Replace the default Code.gs with the supplied Code.gs. Choose **Add a file → HTML**, name it **Index**, and paste the supplied Index.html. Save both files.
+3. Select **setupTemplate** in the editor, click **Run**, and authorize it. Setup creates the **Atlas People** worksheet and stores the spreadsheet ID in Script Properties. If that tab already contains data, setup validates the header row and preserves the records.
+4. Choose **Deploy → New deployment → Web app**. For a first test choose **Execute as me** and limit access to **Only myself**. Open the deployment URL. For team use, choose the audience appropriate to your Sheet data.
+5. Edit the worksheet and refresh the web app. To publish later code changes use **Deploy → Manage deployments → Edit → New version**.
+
+## Sheet columns
+
+Name | Role | Team | Location
+
+Each row represents one person. Search matches name, role, team, or location.
+
+## Local preview
+
+Open Index.html in a modern browser to try the sample data. A deployed Apps Script web app uses google.script.run to load the linked Sheet.
+
+[Google Apps Script web app documentation](https://developers.google.com/apps-script/guides/web)</file><file path="atlas.css">*{box-sizing:border-box}
+html{scroll-behavior:smooth;scroll-padding-top:24px;color-scheme:light}
+:root{--paper:#f9faf6;--ink:#202720;--muted:#5c665e;--line:#d9ddd4;--blue:#214bd7;--mono:&quot;IBM Plex Mono&quot;,&quot;Cascadia Mono&quot;,Consolas,monospace;--sans:Inter,&quot;Segoe UI&quot;,Arial,sans-serif}
+body{margin:0;background:var(--paper);color:var(--ink);font:1rem/1.5 var(--sans)}
+a{color:inherit;text-decoration:none}
+button,input{font:inherit}
+button{cursor:pointer;color:inherit}
+button,a,input{ -webkit-tap-highlight-color:transparent}
+button:focus-visible,a:focus-visible,input:focus-visible{outline:3px solid #5675fb;outline-offset:4px}
+.wrap{width:min(1280px,calc(100% - clamp(40px,9vw,160px)));margin-inline:auto}
+.mast{border-bottom:1px solid var(--line)}
+.nav,.foot,.brand,nav,.source-link,.eyebrow,.primary,.section-line,.filters,.search,.cardmeta,.detailtools,.tabs,.secondary,.dialog-head,.featurefoot{display:flex;align-items:center}
+.nav{min-height:76px;justify-content:space-between}
+.brand{font-weight:720;font-size:1.18rem;letter-spacing:-.055em;gap:12px}
+.brandmark{position:relative;display:inline-block;width:31px;height:31px;background:#233027;border-radius:8px;flex:none}
+.brandmark i{width:14px;height:5px;transform:skewY(-19deg);border-radius:1px;background:#c8ec82;position:absolute;left:8px;top:8px}
+.brandmark i:nth-child(2){top:13px;background:#9dcc73}
+.brandmark i:nth-child(3){top:18px;background:#74ad6d}
+nav{gap:28px}
+.navlink{padding:6px 0;border:0;background:none;color:var(--muted);font-weight:540;font-size:.9rem}
+.navlink:hover,.navlink.current{color:var(--ink)}
+.source-link,.secondary{gap:8px;border:1px solid #cbd1c6;border-radius:7px;background:transparent;font-weight:620;font-size:.85rem;justify-content:center;padding:8px 14px}
+.source-link:hover,.secondary:hover{background:#edf1e8}
+.hero{display:grid;grid-template-columns:1fr 1fr;align-items:center;gap:clamp(24px,5vw,80px);padding:clamp(38px,4.6vw,76px) 0}
+.eyebrow{font:600 .72rem/1.5 var(--mono);letter-spacing:.12em;gap:10px;color:#4e5e50}
+.signal{height:9px;width:9px;background:#96be67;border:2px solid #4e713c;border-radius:3px;transform:rotate(45deg)}
+.hero h1{font-weight:610;font-size:clamp(3.25rem,5.9vw,6rem);line-height:.99;letter-spacing:-.077em;margin:22px 0 18px}
+.hero h1 em{font-family:Georgia,&quot;Times New Roman&quot;,serif;color:#27563e;font-weight:400;letter-spacing:-.069em}
+.hero-copy&gt;p{color:var(--muted);font-size:clamp(1rem,1.3vw,1.17rem);line-height:1.55;max-width:460px;margin:0 0 26px}
+.primary{display:inline-flex;gap:10px;color:#fff;background:#223c2d;box-shadow:inset 0 1px 0 #ffffff1c;border:1px solid #223c2d;border-radius:7px;font-weight:600;padding:10px 17px;font-size:.9rem}
+.primary:hover{background:#30553e}
+.gridicon{font:1.32rem/.8 Arial}
+.featured{height:clamp(278px,25vw,365px);display:block;position:relative;border-radius:14px;overflow:hidden;isolation:isolate;background-color:#2749c8;background-image:linear-gradient(100deg,#111c640d,#5383f633),linear-gradient(#b9caff22 1px,transparent 1px),linear-gradient(90deg,#b9caff22 1px,transparent 1px);background-size:auto,31px 31px,31px 31px;border:1px solid #2643b5;color:#fff}
+.schematic{position:absolute;inset:0;overflow:hidden;pointer-events:none}
+.schematic i{width:720px;height:285px;border:1px solid #b4c1ff55;border-radius:46%;position:absolute;top:-55%;left:-28%;transform:rotate(-30deg)}
+.schematic i:nth-child(2){transform:rotate(-30deg) translateY(17px)}
+.schematic i:nth-child(3){transform:rotate(-30deg) translateY(34px)}
+.schematic i:nth-child(4){transform:rotate(-30deg) translateY(51px)}
+.featured-tag{position:absolute;top:17px;left:18px;padding:4px 10px 4px 7px;background:#e2edb1;color:#253823;border-radius:4px;display:flex;align-items:center;gap:6px;font:600 .7rem/1.4 var(--mono);z-index:2}
+.featured-tag b{font:1.1rem/1 Georgia}
+.feature-frame{position:absolute;width:77%;max-width:493px;left:14%;top:16.5%;transform:rotate(-5deg);pointer-events:none}
+.framewindow{border-radius:9px;overflow:hidden;background:#17251e;box-shadow:0 18px 28px #10216e55,0 0 0 1px #152418}
+.windowbar{display:flex;align-items:center;gap:4px;height:16px;background:#27352f;padding:0 8px}
+.windowbar span{width:4px;height:4px;border-radius:100%;background:#98a598}
+.windowbar i{font:8px var(--mono);color:#cbd5ca;margin-left:auto}
+.featurefoot{position:absolute;bottom:0;left:0;right:0;padding:25px 17px 13px;justify-content:space-between;background:linear-gradient(transparent,#15328bdc 58%)}
+.featurefoot strong{letter-spacing:-.03em;font-size:1.04rem}
+.featurefoot span{font: .74rem var(--mono);text-decoration:underline;text-underline-offset:4px}
+.miniview{width:100%;position:relative;overflow:hidden;aspect-ratio:760/495;background:#fff}
+.miniview iframe{position:absolute;width:760px;height:495px;transform-origin:top left;border:0;pointer-events:none}
+.collection{border-top:1px solid var(--line);padding:36px 0 64px}
+.section-line{justify-content:space-between;align-items:flex-end;gap:16px}
+.tinyline{width:20px;height:2px;background:#77976a}
+.section-line h2,.dialog-head h2{font-size:clamp(2rem,3.15vw,3.05rem);font-weight:600;letter-spacing:-.065em;line-height:1.06;margin:8px 0 0}
+.count-badge{display:inline-block;font: .85rem var(--mono);padding:3px 7px;border:1px solid var(--line);border-radius:6px;margin-left:12px;vertical-align:middle;color:var(--muted);letter-spacing:0}
+.search{min-width:230px;gap:8px;padding:8px 11px;background:#fff;border:1px solid #d1d7cd;border-radius:8px;color:#6b746b}
+.search input{border:0;background:none;min-width:0;width:165px;color:var(--ink);font-size:.87rem}
+.search input:focus{outline:none}
+.search:focus-within{outline:2px solid #6d91cc}
+.search kbd{font: .75rem var(--mono);border:1px solid var(--line);padding:0 5px;border-radius:3px;color:#646c63}
+.filters{margin:22px 0 20px;gap:6px;flex-wrap:wrap}
+.filters button,.tabs button{border:1px solid #d5dbd1;background:transparent;color:#485247;border-radius:6px;padding:6px 11px;font-size:.82rem;font-weight:560}
+.filters button[aria-pressed=true],.tabs button[aria-pressed=true]{color:#fff;background:#29372b;border-color:#29372b}
+.filters button:hover:not([aria-pressed=true]),.tabs button:hover:not([aria-pressed=true]){background:#eaf0e6}
+.cards{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:19px}
+.card{display:block;overflow:hidden;background:#fff;border:1px solid #d8ded4;border-radius:11px;transition:transform .18s ease,box-shadow .18s ease}
+.card:hover{transform:translateY(-3px);box-shadow:0 6px 24px #1f3c2720}
+.thumb{height:clamp(150px,14.1vw,200px);position:relative;overflow:hidden;background-color:var(--back);background-image:radial-gradient(#0000001a .7px,transparent .9px);background-size:9px 9px;border-bottom:1px solid #00000012}
+.lime{--back:#cfdfb5}
+.violet{--back:#dcd2ef}
+.mint{--back:#b9d9cc}
+.peach{--back:#f0cdb7}
+.sand{--back:#ecd6a4}
+.sky{--back:#c5d7e9}
+.thumb .framewindow{position:absolute;top:14%;left:7.5%;width:85%;border-radius:6px;box-shadow:0 6px 16px #24332222,0 0 0 1px #00000015}
+.thumb .windowbar{background:#f2f3ef;height:12px}
+.thumb .windowbar i{display:none}
+.thumb .windowbar span{width:3px;height:3px;background:#a3aaa0}
+.card-body{padding:17px 17px 18px}
+.cardmeta{gap:7px;font: .69rem/1.4 var(--mono);color:#586658}
+.cardmeta i{width:5px;height:5px;display:inline-block;background:var(--back);border:1px solid #7b8c7877;border-radius:1px}
+.cardmeta span{color:#a5afa2}
+.card h3{font-size:1.28rem;font-weight:640;letter-spacing:-.045em;margin:5px 0}
+.card p{font-size:.89rem;line-height:1.45;color:var(--muted);margin:0}
+.foot{padding:22px 0;justify-content:space-between}
+.foot .brand{font-size:1rem}
+.foot .brandmark{transform:scale(.83)}
+footer{border-top:1px solid var(--line)}
+#no-results{border:1px dashed var(--line);border-radius:9px;padding:25px}
+#no-results h3,#no-results p{margin:0 0 10px}
+.skip,.sr-only{position:absolute;clip:rect(0 0 0 0);width:1px;height:1px;overflow:hidden}
+.skip:focus{clip:auto;width:auto;height:auto;background:#fff;padding:7px;z-index:10}
+
+dialog{background:var(--paper);color:var(--ink);padding:23px;border:1px solid #dae0d5;border-radius:14px;max-height:90dvh;width:min(930px,94vw);box-shadow:0 25px 100px #14201855}
+dialog::backdrop{background:#15231ccc}
+dialog#guide{max-width:700px}
+.dialog-head{justify-content:space-between;gap:10px}
+.dialog-head h2{font-size:2rem}
+.close{border:1px solid var(--line);border-radius:50%;width:34px;height:34px;font:24px/1 Arial;background:white;flex:none}
+.dialog-desc{color:var(--muted);margin:12px 0}
+.detailtools{justify-content:space-between;gap:8px;margin-bottom:14px}
+.tabs{gap:4px}
+.secondary.download{font-size:.8rem;padding:6px 10px}
+.detailbody{border-top:1px solid var(--line);padding-top:13px}
+.full-preview{width:100%;height:min(52vh,490px);min-height:280px;border:1px solid var(--line);border-radius:8px;background:#fff}
+.open-preview{display:inline-block;text-decoration:underline;text-underline-offset:3px;font-size:.83rem;color:#35523c;margin:0 0 9px}
+.guidebody,.instructions{color:var(--muted)}
+.guidebody h3,.instructions h3{color:var(--ink);margin-bottom:5px}
+.guidebody li,.instructions li{margin:9px 0}
+.guidebody a,.instructions a{text-decoration:underline;color:#285a3e}
+.fileswitch{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+.fileswitch select{background:white;padding:7px;border:1px solid var(--line);border-radius:6px;font: .82rem var(--mono)}
+pre{overflow:auto;max-height:43vh;padding:16px;background:#1c2922;color:#e2eeda;border-radius:8px;font: .82rem/1.6 var(--mono);tab-size:2}
+.copy-status{font-size:.8rem;color:var(--muted)}
+:where(button,a,input,select):focus-visible{outline:3px solid #4976db;outline-offset:3px}
+
+@media(max-width:900px){.cards{grid-template-columns:repeat(2,minmax(0,1fr))}
+.thumb{height:185px}
+.hero{gap:20px}
+.hero h1{font-size:clamp(3rem,7vw,4.3rem)}
+.featured{height:265px}
+.feature-frame{width:87%;left:8%;top:22%}
+.wrap{width:calc(100% - 50px)}
+}
+
+@media(max-width:680px){.wrap{width:calc(100% - 34px)}
+.nav{min-height:61px}
+.nav .brand{gap:7px;font-size:1.03rem}
+nav{gap:13px}
+.navlink.current{display:none}
+.nav .source-link{padding:7px 8px}
+.source-link span{display:none}
+.hero{grid-template-columns:1fr;padding:31px 0 26px;gap:25px}
+.hero h1{font-size:clamp(3.3rem,12vw,4.7rem);margin:14px 0}
+.hero-copy&gt;p{margin-bottom:17px}
+.featured{height:clamp(225px,55vw,300px)}
+.feature-frame{width:70%;top:14%;left:19%}
+.collection{padding-top:25px}
+.section-line{align-items:flex-start;flex-direction:column}
+.search{width:100%;min-width:0}
+.search input{flex:1}
+.filters{margin:13px 0 16px}
+.cards{grid-template-columns:1fr;gap:14px}
+.thumb{height:clamp(160px,46vw,240px)}
+dialog{padding:15px}
+.detailtools{align-items:flex-start;flex-wrap:wrap}
+.tabs button{padding:6px 8px}
+.foot .navlink{font-size:.8rem}
+}
+
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}
+.card{transition:none}
+}</file><file path="atlas.js">&apos;use strict&apos;;
+const one = selector =&gt; document.querySelector(selector);
+const cards = one(&apos;#cards&apos;), search = one(&apos;#search&apos;), detail = one(&apos;#detail&apos;), guide = one(&apos;#guide&apos;);
+const categories = [&apos;All templates&apos;,&apos;Dashboards&apos;,&apos;Workspaces&apos;,&apos;Forms&apos;];
+const sourceCache = new Map();
+const offlineReady = location.protocol === &apos;file:&apos; ? new Promise(resolve =&gt; {
+  const script = document.createElement(&apos;script&apos;);
+  script.src = &apos;offline-sources.js&apos;;
+  script.onload = script.onerror = resolve;
+  document.head.append(script);
+}) : Promise.resolve();
+let category = categories[0], selected = null, currentTab = &apos;preview&apos;, lastFocus = null, renderVersion = 0;
+const setupSteps = &apos;&lt;ol&gt;&lt;li&gt;Open a Google Sheet and choose &lt;b&gt;Extensions → Apps Script&lt;/b&gt;. Use a separate bound project for each template.&lt;/li&gt;&lt;li&gt;Copy &lt;b&gt;Code.gs&lt;/b&gt; into the default script. Add an &lt;b&gt;HTML&lt;/b&gt; file named &lt;b&gt;Index&lt;/b&gt; and paste in &lt;b&gt;Index.html&lt;/b&gt;. Save both files.&lt;/li&gt;&lt;li&gt;In the editor, select &lt;b&gt;setupTemplate&lt;/b&gt; and click &lt;b&gt;Run&lt;/b&gt;. Authorize it to create the sample worksheet in your spreadsheet.&lt;/li&gt;&lt;li&gt;Choose &lt;b&gt;Deploy → New deployment → Web app&lt;/b&gt;. For a personal test, execute as yourself and select &lt;b&gt;Only myself&lt;/b&gt; for access. Open the deployment URL.&lt;/li&gt;&lt;li&gt;Edit the sample worksheet and refresh the web app to see the changes.&lt;/li&gt;&lt;/ol&gt;&apos;;
+one(&apos;#guide-body&apos;).innerHTML = &apos;&lt;p&gt;Choose a template and download its ZIP. Each one contains Code.gs, Index.html, and a README with its sheet columns and setup notes.&lt;/p&gt;&apos;+setupSteps+&apos;&lt;a href=&quot;https://developers.google.com/apps-script/guides/web&quot; target=&quot;_blank&quot; rel=&quot;noopener&quot;&gt;Google’s web app deployment guide&lt;/a&gt;&apos;;
+const scaleObserver = new ResizeObserver(entries =&gt; {
+  for (const entry of entries) {
+    const frame = entry.target.querySelector(&apos;iframe&apos;);
+    if (frame) frame.style.transform = &apos;scale(&apos; + entry.contentRect.width / 760 + &apos;)&apos;;
+  }
+});
+function mountMini(container) {
+  const frame = document.createElement(&apos;iframe&apos;);
+  frame.src = &apos;templates/&apos;+container.dataset.mini+&apos;/Index.html&apos;;
+  frame.title = &apos;Template thumbnail&apos;;
+  frame.tabIndex = -1;
+  frame.setAttribute(&apos;aria-hidden&apos;,&apos;true&apos;);
+  frame.setAttribute(&apos;inert&apos;,&apos;&apos;);
+  frame.setAttribute(&apos;scrolling&apos;,&apos;no&apos;);
+  frame.setAttribute(&apos;loading&apos;,container.closest(&apos;.featured&apos;)?&apos;eager&apos;:&apos;lazy&apos;);
+  container.append(frame);
+  scaleObserver.observe(container);
+}
+function drawCards() {
+  cards.querySelectorAll(&apos;.miniview&apos;).forEach(el =&gt; scaleObserver.unobserve(el));
+  const query = search.value.trim().toLowerCase();
+  const items = TEMPLATES.filter(t =&gt; (category===categories[0] || t.type===category) &amp;&amp; [t.name,t.type,t.tag,t.desc].join(&apos; &apos;).toLowerCase().includes(query));
+  cards.innerHTML = items.map(t =&gt; &apos;&lt;a class=&quot;card &apos;+t.color+&apos;&quot; href=&quot;#template/&apos;+t.id+&apos;&quot;&gt;&lt;div class=&quot;thumb&quot; aria-hidden=&quot;true&quot;&gt;&lt;div class=&quot;framewindow&quot;&gt;&lt;div class=&quot;windowbar&quot;&gt;&lt;span&gt;&lt;/span&gt;&lt;span&gt;&lt;/span&gt;&lt;span&gt;&lt;/span&gt;&lt;/div&gt;&lt;div class=&quot;miniview&quot; data-mini=&quot;&apos;+t.id+&apos;&quot;&gt;&lt;/div&gt;&lt;/div&gt;&lt;/div&gt;&lt;div class=&quot;card-body&quot;&gt;&lt;div class=&quot;cardmeta&quot;&gt;&lt;i&gt;&lt;/i&gt;&apos;+t.label+&apos;&lt;span&gt;/&lt;/span&gt;&apos;+t.tag+&apos;&lt;/div&gt;&lt;h3&gt;&apos;+t.name+&apos;&lt;/h3&gt;&lt;p&gt;&apos;+t.desc+&apos;&lt;/p&gt;&lt;/div&gt;&lt;/a&gt;&apos;).join(&apos;&apos;);
+  cards.querySelectorAll(&apos;.miniview&apos;).forEach(mountMini);
+  one(&apos;#no-results&apos;).hidden = items.length&gt;0;
+  one(&apos;#results&apos;).textContent = items.length+&apos; templates match.&apos;;
+  document.querySelectorAll(&apos;#filters button&apos;).forEach(b =&gt; b.setAttribute(&apos;aria-pressed&apos;,b.textContent===category));
+}
+one(&apos;#total&apos;).textContent = String(TEMPLATES.length).padStart(2,&apos;0&apos;);
+categories.forEach(item =&gt; {
+  const button=document.createElement(&apos;button&apos;);
+  button.textContent=item;
+  button.onclick=()=&gt;{category=item;drawCards();};
+  one(&apos;#filters&apos;).append(button);
+});
+search.oninput = drawCards;
+one(&apos;#reset&apos;).onclick = ()=&gt;{category=categories[0];search.value=&apos;&apos;;drawCards();search.focus();};
+function showDialog(dialog, nameId) {
+  dialog.setAttribute(&apos;aria-labelledby&apos;, nameId);
+  if (!dialog.open) { lastFocus=document.activeElement;dialog.showModal(); }
+}
+document.querySelectorAll(&apos;[data-guide]&apos;).forEach(b =&gt; b.onclick=()=&gt;{
+  one(&apos;#guide h2&apos;).id=&apos;guide-title&apos;;
+  showDialog(guide,&apos;guide-title&apos;);
+});
+document.querySelectorAll(&apos;[data-close]&apos;).forEach(b=&gt;b.onclick=()=&gt;b.closest(&apos;dialog&apos;).close());
+for (const dialog of [detail,guide]) {
+  dialog.addEventListener(&apos;click&apos;,e=&gt;{
+    if(e.target!==dialog) return;
+    const b=dialog.getBoundingClientRect();
+    if(e.clientX&lt;b.left||e.clientX&gt;b.right||e.clientY&lt;b.top||e.clientY&gt;b.bottom) dialog.close();
+  });
+  dialog.addEventListener(&apos;close&apos;,()=&gt;{
+    if(dialog===detail){
+      renderVersion++;
+      one(&apos;#detail-body&apos;).replaceChildren();
+      if(location.hash.startsWith(&apos;#template/&apos;)) history.replaceState(null,&apos;&apos;,location.pathname+location.search+&apos;#collection&apos;);
+      selected=null;
+    }
+    if(lastFocus &amp;&amp; lastFocus.isConnected) lastFocus.focus({preventScroll:true});
+  });
+}
+function route() {
+  const id=location.hash.replace(/^#template\//,&apos;&apos;);
+  const item=TEMPLATES.find(t=&gt;t.id===id);
+  if(!item) { if(detail.open) detail.close(); return; }
+  selected=item;
+  one(&apos;#detail-kind&apos;).textContent=item.label.toUpperCase()+&apos; / &apos;+item.tag.toUpperCase();
+  one(&apos;#detail-name&apos;).textContent=item.name;
+  one(&apos;#detail-desc&apos;).textContent=item.desc;
+  one(&apos;#download&apos;).href=&apos;downloads/&apos;+item.id+&apos;.zip&apos;;
+  one(&apos;#download&apos;).download=item.id+&apos;.zip&apos;;
+  showDialog(detail,&apos;detail-name&apos;);
+  showTab(&apos;preview&apos;);
+}
+async function readSource(item, name) {
+  const path=&apos;templates/&apos;+item.id+&apos;/&apos;+name;
+  if (location.protocol === &apos;file:&apos;) {
+    await offlineReady;
+    if (!window.ATLAS_OFFLINE_SOURCES?.[path]) throw Error(&apos;Offline copy missing.&apos;);
+    return window.ATLAS_OFFLINE_SOURCES[path];
+  }
+  if(!sourceCache.has(path)) {
+    const response=await fetch(path);
+    if(!response.ok) throw Error(&apos;Unable to load source (&apos;+response.status+&apos;).&apos;);
+    sourceCache.set(path,await response.text());
+  }
+  return sourceCache.get(path);
+}
+function showTab(tab) {
+  currentTab=tab;
+  ++renderVersion;
+  const item=selected, body=one(&apos;#detail-body&apos;);
+  one(&apos;#tabs&apos;).querySelectorAll(&apos;button&apos;).forEach(b=&gt;b.setAttribute(&apos;aria-pressed&apos;,b.dataset.tab===tab));
+  if(tab===&apos;preview&apos;) {
+    const url=&apos;templates/&apos;+item.id+&apos;/Index.html&apos;;
+    body.innerHTML=&apos;&lt;a class=&quot;open-preview&quot; target=&quot;_blank&quot; rel=&quot;noopener&quot; href=&quot;&apos;+url+&apos;&quot;&gt;Open preview in a new tab&lt;/a&gt;&lt;iframe class=&quot;full-preview&quot; title=&quot;&apos;+item.name+&apos; interactive preview&quot; src=&quot;&apos;+url+&apos;&quot;&gt;&lt;/iframe&gt;&apos;;
+  } else if(tab===&apos;setup&apos;) {
+    body.innerHTML=&apos;&lt;div class=&quot;instructions&quot;&gt;&lt;h3&gt;Connect to Google Sheets&lt;/h3&gt;&apos;+setupSteps+&apos;&lt;p&gt;&lt;b&gt;Worksheet&lt;/b&gt; · &apos;+item.tab+&apos;&lt;/p&gt;&lt;p&gt;&lt;b&gt;Columns&lt;/b&gt; · &apos;+item.fields.join(&apos; · &apos;)+&apos;&lt;/p&gt;&lt;/div&gt;&apos;;
+  } else {
+    body.innerHTML=&apos;&lt;div class=&quot;fileswitch&quot;&gt;&lt;select id=&quot;source-file&quot; aria-label=&quot;Source file&quot;&gt;&lt;option&gt;Code.gs&lt;/option&gt;&lt;option&gt;Index.html&lt;/option&gt;&lt;option&gt;README.md&lt;/option&gt;&lt;/select&gt;&lt;button class=&quot;secondary&quot; id=&quot;copy&quot; disabled&gt;Copy file&lt;/button&gt;&lt;span class=&quot;copy-status&quot; id=&quot;copy-state&quot; role=&quot;status&quot;&gt;&lt;/span&gt;&lt;/div&gt;&lt;pre tabindex=&quot;0&quot;&gt;&lt;code id=&quot;source-code&quot;&gt;Loading…&lt;/code&gt;&lt;/pre&gt;&apos;;
+    one(&apos;#source-file&apos;).onchange=()=&gt;loadFile(item);
+    one(&apos;#copy&apos;).onclick=async()=&gt;{
+      const file=one(&apos;#source-file&apos;).value, code=one(&apos;#source-code&apos;), status=one(&apos;#copy-state&apos;);
+      try {
+        await navigator.clipboard.writeText(code.textContent);
+        status.textContent=&apos;Copied &apos;+file+&apos;.&apos;;
+      } catch {
+        const selection=getSelection(),range=document.createRange();
+        range.selectNodeContents(code);selection.removeAllRanges();selection.addRange(range);
+        status.textContent=&apos;Source selected. Press Ctrl+C or ⌘C to copy.&apos;;
+      }
+    };
+    loadFile(item);
+  }
+}
+async function loadFile(item) {
+  const version=++renderVersion, file=one(&apos;#source-file&apos;).value;
+  one(&apos;#copy&apos;).disabled=true;one(&apos;#copy-state&apos;).textContent=&apos;&apos;;one(&apos;#source-code&apos;).textContent=&apos;Loading…&apos;;
+  try {
+    const source=await readSource(item,file);
+    if(version!==renderVersion) return;
+    one(&apos;#source-code&apos;).textContent=source;one(&apos;#copy&apos;).disabled=false;
+  } catch {
+    if(version===renderVersion) one(&apos;#source-code&apos;).textContent=&apos;Source preview requires the hosted gallery or a local web server. Download the ZIP to open this file.&apos;;
+  }
+}
+one(&apos;#tabs&apos;).onclick=e=&gt;{if(e.target.dataset.tab) showTab(e.target.dataset.tab);};
+document.addEventListener(&apos;keydown&apos;,e=&gt;{if(e.key===&apos;/&apos;&amp;&amp;!e.ctrlKey&amp;&amp;!e.metaKey&amp;&amp;!detail.open&amp;&amp;!guide.open&amp;&amp;!e.target.matches(&apos;input,textarea,select&apos;)){e.preventDefault();search.focus();}});
+document.querySelector(&apos;.source-link&apos;).setAttribute(&apos;aria-label&apos;,&apos;Download template source files&apos;);
+window.addEventListener(&apos;hashchange&apos;,route);
+mountMini(one(&apos;.featured .miniview&apos;));
+drawCards();
+route();</file><file path="catalog.js">const TEMPLATES = [
+  {
+    &quot;id&quot;: &quot;revenue-pulse&quot;,
+    &quot;name&quot;: &quot;Revenue Pulse&quot;,
+    &quot;type&quot;: &quot;Dashboards&quot;,
+    &quot;label&quot;: &quot;Dashboard&quot;,
+    &quot;tag&quot;: &quot;Finance&quot;,
+    &quot;color&quot;: &quot;lime&quot;,
+    &quot;desc&quot;: &quot;Track monthly revenue, operating margin, and performance against target.&quot;,
+    &quot;tab&quot;: &quot;Atlas Revenue&quot;,
+    &quot;fields&quot;: [
+      &quot;Month&quot;,
+      &quot;Revenue&quot;,
+      &quot;Target&quot;,
+      &quot;Costs&quot;
+    ]
+  },
+  {
+    &quot;id&quot;: &quot;project-board&quot;,
+    &quot;name&quot;: &quot;Project Board&quot;,
+    &quot;type&quot;: &quot;Workspaces&quot;,
+    &quot;label&quot;: &quot;Workspace&quot;,
+    &quot;tag&quot;: &quot;Projects&quot;,
+    &quot;color&quot;: &quot;violet&quot;,
+    &quot;desc&quot;: &quot;Follow work across three stages and filter the board by project owner.&quot;,
+    &quot;tab&quot;: &quot;Atlas Projects&quot;,
+    &quot;fields&quot;: [
+      &quot;Task&quot;,
+      &quot;Stage&quot;,
+      &quot;Owner&quot;,
+      &quot;Team&quot;
+    ]
+  },
+  {
+    &quot;id&quot;: &quot;inventory-monitor&quot;,
+    &quot;name&quot;: &quot;Inventory Monitor&quot;,
+    &quot;type&quot;: &quot;Dashboards&quot;,
+    &quot;label&quot;: &quot;Dashboard&quot;,
+    &quot;tag&quot;: &quot;Operations&quot;,
+    &quot;color&quot;: &quot;mint&quot;,
+    &quot;desc&quot;: &quot;See units on hand, stock value, and the items that need reordering.&quot;,
+    &quot;tab&quot;: &quot;Atlas Inventory&quot;,
+    &quot;fields&quot;: [
+      &quot;SKU&quot;,
+      &quot;Item&quot;,
+      &quot;Units&quot;,
+      &quot;Reorder level&quot;,
+      &quot;Unit cost&quot;
+    ]
+  },
+  {
+    &quot;id&quot;: &quot;request-desk&quot;,
+    &quot;name&quot;: &quot;Request Desk&quot;,
+    &quot;type&quot;: &quot;Forms&quot;,
+    &quot;label&quot;: &quot;Form&quot;,
+    &quot;tag&quot;: &quot;Intake&quot;,
+    &quot;color&quot;: &quot;peach&quot;,
+    &quot;desc&quot;: &quot;Collect team requests with a validated form that writes to a Google Sheet.&quot;,
+    &quot;tab&quot;: &quot;Atlas Requests&quot;,
+    &quot;fields&quot;: [
+      &quot;Request ID&quot;,
+      &quot;Submitted&quot;,
+      &quot;Requester&quot;,
+      &quot;Category&quot;,
+      &quot;Summary&quot;
+    ]
+  },
+  {
+    &quot;id&quot;: &quot;budget-runway&quot;,
+    &quot;name&quot;: &quot;Budget Runway&quot;,
+    &quot;type&quot;: &quot;Dashboards&quot;,
+    &quot;label&quot;: &quot;Dashboard&quot;,
+    &quot;tag&quot;: &quot;Planning&quot;,
+    &quot;color&quot;: &quot;sand&quot;,
+    &quot;desc&quot;: &quot;Compare spend with budget and explore each department’s remaining funds.&quot;,
+    &quot;tab&quot;: &quot;Atlas Budgets&quot;,
+    &quot;fields&quot;: [
+      &quot;Department&quot;,
+      &quot;Budget&quot;,
+      &quot;Spend&quot;
+    ]
+  },
+  {
+    &quot;id&quot;: &quot;team-directory&quot;,
+    &quot;name&quot;: &quot;Team Directory&quot;,
+    &quot;type&quot;: &quot;Workspaces&quot;,
+    &quot;label&quot;: &quot;Workspace&quot;,
+    &quot;tag&quot;: &quot;People&quot;,
+    &quot;color&quot;: &quot;sky&quot;,
+    &quot;desc&quot;: &quot;Browse people by name, role, or team in a searchable staff directory.&quot;,
+    &quot;tab&quot;: &quot;Atlas People&quot;,
+    &quot;fields&quot;: [
+      &quot;Name&quot;,
+      &quot;Role&quot;,
+      &quot;Team&quot;,
+      &quot;Location&quot;
+    ]
+  }
+];</file><file path="index.html">&lt;!doctype html&gt;
+&lt;html lang=&quot;en&quot;&gt;&lt;head&gt;&lt;meta charset=&quot;utf-8&quot;&gt;&lt;meta name=&quot;viewport&quot; content=&quot;width=device-width, initial-scale=1&quot;&gt;&lt;meta name=&quot;theme-color&quot; content=&quot;#f8f9f4&quot;&gt;&lt;meta name=&quot;description&quot; content=&quot;Browse, preview, and download Google Apps Script templates for dashboards, team workspaces, and forms.&quot;&gt;&lt;title&gt;GAS Design Atlas · Google Apps Script templates&lt;/title&gt;&lt;link rel=&quot;icon&quot; href=&quot;favicon.svg&quot; type=&quot;image/svg+xml&quot;&gt;&lt;link rel=&quot;stylesheet&quot; href=&quot;atlas.css&quot;&gt;&lt;script src=&quot;catalog.js&quot; defer&gt;&lt;/script&gt;&lt;script src=&quot;atlas.js&quot; defer&gt;&lt;/script&gt;&lt;/head&gt;
+&lt;body&gt;
+&lt;a class=&quot;skip&quot; href=&quot;#collection&quot;&gt;Skip to templates&lt;/a&gt;
+&lt;header class=&quot;mast&quot;&gt;&lt;div class=&quot;wrap nav&quot;&gt;&lt;a class=&quot;brand&quot; href=&quot;#&quot; aria-label=&quot;GAS Design Atlas home&quot;&gt;&lt;span class=&quot;brandmark&quot; aria-hidden=&quot;true&quot;&gt;&lt;i&gt;&lt;/i&gt;&lt;i&gt;&lt;/i&gt;&lt;i&gt;&lt;/i&gt;&lt;/span&gt;GAS Design Atlas&lt;/a&gt;&lt;nav aria-label=&quot;Main navigation&quot;&gt;&lt;a class=&quot;navlink current&quot; href=&quot;#collection&quot;&gt;Gallery&lt;/a&gt;&lt;button class=&quot;navlink&quot; data-guide&gt;Setup guide&lt;/button&gt;&lt;a class=&quot;source-link&quot; id=&quot;source-link&quot; href=&quot;downloads/gas-dashboard-designs.zip&quot; download&gt;&lt;svg width=&quot;17&quot; height=&quot;17&quot; viewBox=&quot;0 0 24 24&quot; fill=&quot;none&quot; stroke=&quot;currentColor&quot; stroke-width=&quot;1.8&quot; aria-hidden=&quot;true&quot;&gt;&lt;path d=&quot;m8 7-5 5 5 5m8-10 5 5-5 5M14 4l-4 16&quot;/&gt;&lt;/svg&gt;&lt;span&gt;Get source&lt;/span&gt;&lt;/a&gt;&lt;/nav&gt;&lt;/div&gt;&lt;/header&gt;
+&lt;main class=&quot;wrap&quot;&gt;
+&lt;section class=&quot;hero&quot; aria-labelledby=&quot;hero-title&quot;&gt;
+&lt;div class=&quot;hero-copy&quot;&gt;&lt;div class=&quot;eyebrow&quot;&gt;&lt;span class=&quot;signal&quot;&gt;&lt;/span&gt; GOOGLE APPS SCRIPT&lt;/div&gt;&lt;h1 id=&quot;hero-title&quot;&gt;The Apps Script&lt;br&gt;&lt;em&gt;design gallery.&lt;/em&gt;&lt;/h1&gt;&lt;p&gt;A collection of dashboards, workspaces, and forms you can preview, copy, and connect to Google Sheets.&lt;/p&gt;&lt;a class=&quot;primary browse&quot; href=&quot;#collection&quot;&gt;&lt;span class=&quot;gridicon&quot; aria-hidden=&quot;true&quot;&gt;⊞&lt;/span&gt; Browse templates&lt;/a&gt;&lt;/div&gt;
+&lt;a class=&quot;featured&quot; href=&quot;#template/revenue-pulse&quot; aria-label=&quot;View featured template, Revenue Pulse&quot;&gt;&lt;div aria-hidden=&quot;true&quot; class=&quot;schematic&quot;&gt;&lt;i&gt;&lt;/i&gt;&lt;i&gt;&lt;/i&gt;&lt;i&gt;&lt;/i&gt;&lt;i&gt;&lt;/i&gt;&lt;/div&gt;&lt;span class=&quot;featured-tag&quot;&gt;&lt;b aria-hidden=&quot;true&quot;&gt;✳&lt;/b&gt; Featured template&lt;/span&gt;&lt;div class=&quot;feature-frame&quot; aria-hidden=&quot;true&quot;&gt;&lt;div class=&quot;framewindow&quot;&gt;&lt;div class=&quot;windowbar&quot;&gt;&lt;span&gt;&lt;/span&gt;&lt;span&gt;&lt;/span&gt;&lt;span&gt;&lt;/span&gt;&lt;i&gt;revenue-pulse.gs&lt;/i&gt;&lt;/div&gt;&lt;div class=&quot;miniview&quot; data-mini=&quot;revenue-pulse&quot;&gt;&lt;/div&gt;&lt;/div&gt;&lt;/div&gt;&lt;div class=&quot;featurefoot&quot;&gt;&lt;strong&gt;Revenue Pulse&lt;/strong&gt;&lt;span&gt;View template&lt;/span&gt;&lt;/div&gt;&lt;/a&gt;
+&lt;/section&gt;
+&lt;section id=&quot;collection&quot; class=&quot;collection&quot; aria-labelledby=&quot;collection-title&quot;&gt;&lt;div class=&quot;section-line&quot;&gt;&lt;div&gt;&lt;div class=&quot;eyebrow&quot;&gt;&lt;span class=&quot;tinyline&quot;&gt;&lt;/span&gt; THE COLLECTION&lt;/div&gt;&lt;h2 id=&quot;collection-title&quot;&gt;Template library&lt;span id=&quot;total&quot; class=&quot;count-badge&quot;&gt;&lt;/span&gt;&lt;/h2&gt;&lt;/div&gt;&lt;label class=&quot;search&quot;&gt;&lt;svg width=&quot;18&quot; height=&quot;18&quot; viewBox=&quot;0 0 24 24&quot; fill=&quot;none&quot; stroke=&quot;currentColor&quot; stroke-width=&quot;1.7&quot; aria-hidden=&quot;true&quot;&gt;&lt;circle cx=&quot;10.5&quot; cy=&quot;10.5&quot; r=&quot;6.5&quot;/&gt;&lt;path d=&quot;m16 16 4.5 4.5&quot;/&gt;&lt;/svg&gt;&lt;input id=&quot;search&quot; type=&quot;search&quot; placeholder=&quot;Search templates…&quot; aria-label=&quot;Search templates&quot;&gt;&lt;kbd&gt;/&lt;/kbd&gt;&lt;/label&gt;&lt;/div&gt;
+&lt;div class=&quot;filters&quot; id=&quot;filters&quot; aria-label=&quot;Filter templates&quot;&gt;&lt;/div&gt;&lt;p class=&quot;sr-only&quot; id=&quot;results&quot; role=&quot;status&quot;&gt;&lt;/p&gt;&lt;div class=&quot;cards&quot; id=&quot;cards&quot;&gt;&lt;/div&gt;&lt;div id=&quot;no-results&quot; hidden&gt;&lt;h3&gt;No matching templates&lt;/h3&gt;&lt;p&gt;Try another keyword or category.&lt;/p&gt;&lt;button class=&quot;secondary&quot; id=&quot;reset&quot;&gt;Clear filters&lt;/button&gt;&lt;/div&gt;&lt;/section&gt;
+&lt;/main&gt;&lt;footer&gt;&lt;div class=&quot;wrap foot&quot;&gt;&lt;span class=&quot;brand&quot;&gt;&lt;span class=&quot;brandmark&quot; aria-hidden=&quot;true&quot;&gt;&lt;i&gt;&lt;/i&gt;&lt;i&gt;&lt;/i&gt;&lt;i&gt;&lt;/i&gt;&lt;/span&gt;GAS Design Atlas&lt;/span&gt;&lt;a class=&quot;navlink&quot; href=&quot;https://github.com/yashumani/gas-dashboard-designs&quot;&gt;View source on GitHub&lt;/a&gt;&lt;/div&gt;&lt;/footer&gt;
+&lt;dialog id=&quot;detail&quot;&gt;&lt;div class=&quot;dialog-head&quot;&gt;&lt;div&gt;&lt;div class=&quot;eyebrow&quot; id=&quot;detail-kind&quot;&gt;&lt;/div&gt;&lt;h2 id=&quot;detail-name&quot;&gt;&lt;/h2&gt;&lt;/div&gt;&lt;button class=&quot;close&quot; aria-label=&quot;Close template&quot; data-close&gt;×&lt;/button&gt;&lt;/div&gt;&lt;p class=&quot;dialog-desc&quot; id=&quot;detail-desc&quot;&gt;&lt;/p&gt;&lt;div class=&quot;detailtools&quot;&gt;&lt;div class=&quot;tabs&quot; id=&quot;tabs&quot; aria-label=&quot;Template view&quot;&gt;&lt;button data-tab=&quot;preview&quot;&gt;Preview&lt;/button&gt;&lt;button data-tab=&quot;source&quot;&gt;Source&lt;/button&gt;&lt;button data-tab=&quot;setup&quot;&gt;Setup&lt;/button&gt;&lt;/div&gt;&lt;a class=&quot;secondary download&quot; id=&quot;download&quot;&gt;Download ZIP&lt;/a&gt;&lt;/div&gt;&lt;div class=&quot;detailbody&quot; id=&quot;detail-body&quot;&gt;&lt;/div&gt;&lt;/dialog&gt;
+&lt;dialog id=&quot;guide&quot;&gt;&lt;div class=&quot;dialog-head&quot;&gt;&lt;div&gt;&lt;div class=&quot;eyebrow&quot;&gt;GOOGLE APPS SCRIPT&lt;/div&gt;&lt;h2&gt;Template setup guide&lt;/h2&gt;&lt;/div&gt;&lt;button class=&quot;close&quot; aria-label=&quot;Close guide&quot; data-close&gt;×&lt;/button&gt;&lt;/div&gt;&lt;div class=&quot;guidebody&quot; id=&quot;guide-body&quot;&gt;&lt;/div&gt;&lt;/dialog&gt;
+&lt;/body&gt;&lt;/html&gt;</file><file path="package_templates.py">&quot;&quot;&quot;Refresh the distribution ZIPs and offline source viewer from templates/.&quot;&quot;&quot;
+import json
+from pathlib import Path
+from zipfile import ZIP_DEFLATED, ZipFile
+
+ROOT = Path(__file__).resolve().parent
+DOWNLOADS = ROOT / &quot;downloads&quot;
+DOWNLOADS.mkdir(exist_ok=True)
+FILES = (&quot;Code.gs&quot;, &quot;Index.html&quot;, &quot;README.md&quot;)
+offline_sources = {}
+
+with ZipFile(DOWNLOADS / &quot;gas-dashboard-designs.zip&quot;, &quot;w&quot;, ZIP_DEFLATED) as collection:
+    for folder in sorted((ROOT / &quot;templates&quot;).iterdir()):
+        if not folder.is_dir():
+            continue
+        with ZipFile(DOWNLOADS / f&quot;{folder.name}.zip&quot;, &quot;w&quot;, ZIP_DEFLATED) as single:
+            for name in FILES:
+                file = folder / name
+                key = file.relative_to(ROOT).as_posix()
+                single.write(file, name)
+                collection.write(file, key)
+                offline_sources[key] = file.read_text(encoding=&quot;utf-8&quot;)
+    collection.writestr(&quot;README.md&quot;, &quot;# GAS Design Atlas templates\n\nEach folder contains a separate Apps Script project. Follow its README to connect the example to a Google Sheet.\n&quot;)
+
+(ROOT / &quot;offline-sources.js&quot;).write_text(
+    &quot;window.ATLAS_OFFLINE_SOURCES = &quot; + json.dumps(offline_sources, ensure_ascii=True) + &quot;;\n&quot;,
+    encoding=&quot;utf-8&quot;,
+)</file><file path="README.md"># GAS Design Atlas
+
+[Open the live template gallery](https://yashumani.github.io/gas-dashboard-designs/)
+
+A static gallery of Google Apps Script designs. Browse six interactive examples, inspect their source, and install a template in a Google Sheet. All preview data is fictional.
+
+| Template | What it does |
+| --- | --- |
+| [Revenue Pulse](templates/revenue-pulse/) | Track monthly revenue, operating margin, and performance against target. |
+| [Project Board](templates/project-board/) | Follow work across three stages and filter the board by project owner. |
+| [Inventory Monitor](templates/inventory-monitor/) | See units on hand, stock value, and the items that need reordering. |
+| [Request Desk](templates/request-desk/) | Collect team requests with a validated form that writes to a Google Sheet. |
+| [Budget Runway](templates/budget-runway/) | Compare spend with budget and explore each department’s remaining funds. |
+| [Team Directory](templates/team-directory/) | Browse people by name, role, or team in a searchable staff directory. |
+
+## Use a template
+
+Open a folder in `templates/` and follow its README. Each example includes a complete `Code.gs` and `Index.html`. Run `setupTemplate` once in a Sheets-bound Apps Script project, then deploy as a web app. Choose access appropriate to the data. Static previews work with the embedded sample records. Deployed templates use the linked Sheet.
+
+## Run the gallery locally
+
+Double-click `index.html` to browse the gallery offline, including its source viewer and downloads. To serve it over HTTP, from the directory containing `index.html`, run `python -m http.server 8000` and open `http://localhost:8000`. The site uses plain HTML, CSS, and JavaScript. It has no build step or external runtime dependencies.
+
+## Publish with GitHub Pages
+
+For this repository layout, choose **Settings → Pages → Deploy from a branch → main → /(root)**. All links are relative and work under a repository subpath.
+
+## Add a design
+
+Create a folder under `templates/` containing its script, HTML, and installation notes. Add its entry to `catalog.js`, run `python package_templates.py` to refresh ZIP downloads and the offline source viewer. The gallery derives its cards and template details from the catalog.
+
+[Google Apps Script HTML Service](https://developers.google.com/apps-script/guides/html) · [Web app deployments](https://developers.google.com/apps-script/guides/web)</file></files></repomix>
